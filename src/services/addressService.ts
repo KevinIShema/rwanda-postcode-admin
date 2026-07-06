@@ -1,12 +1,41 @@
-import { apiRequest } from './apiClient';
+import { apiRequest, cleanPayload, normalizeList } from './apiClient';
+import type { Address } from '@/types';
 
-export type Address = {
-  id: string;
-  addressUid: string;
-  displayAddress?: string;
-  status: string;
+export type AddressPayload = {
+  addressUid?: string;
+  postcodeId: string;
+  adminAreaId: string;
+  roadId?: string;
+  parcelId?: string;
+  buildingId?: string;
+  houseNumber?: string;
+  unitNumber?: string;
+  buildingName?: string;
+  landmark?: string;
+  latitude?: number;
+  longitude?: number;
 };
 
-export function getAddresses() {
-  return apiRequest<Address[]>('/addresses');
+export async function getAddresses() {
+  const response = await apiRequest<unknown>('/addresses');
+  return normalizeList<Address>(response);
+}
+
+export function createAddress(payload: AddressPayload) {
+  return apiRequest<Address>('/addresses', {
+    method: 'POST',
+    body: JSON.stringify(cleanPayload(payload)),
+  });
+}
+
+export function submitAddressReview(id: string) {
+  return apiRequest<Address>(`/addresses/${id}/submit-review`, { method: 'POST' });
+}
+
+export function approveAddress(id: string) {
+  return apiRequest<Address>(`/addresses/${id}/approve`, { method: 'POST' });
+}
+
+export function activateAddress(id: string) {
+  return apiRequest<Address>(`/addresses/${id}/activate`, { method: 'POST' });
 }

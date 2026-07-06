@@ -1,0 +1,249 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import { useEffect, useMemo, useState } from 'react';
+import { EmptyState, ErrorState, LoadingState, PrimaryButton } from '@/components/ui';
+import { getMapLayers, type MapLayers } from '@/services/mapService';
+import type { Address, AdminArea, Postcode } from '@/types';
+
+const DynamicMapCanvas = dynamic(() => import('./MapCanvas').then((module) => module.MapCanvas), {
+  ssr: false,
+  loading: () => <LoadingState label="Loading map canvas..." />,
+});
+
+type LayerVisibility = {
+  adminAreas: boolean;
+  postcodes: boolean;
+  addresses: boolean;
+};
+
+type Coordinates = {
+  lat: number;
+  lng: number;
+};
+
+const initialLayers: LayerVisibility = {
+  adminAreas: true,
+  postcodes: true,
+  addresses: true,
+};
+
+function hasCoordinates(lat?: number | null, lng?: number | null) {
+  return typeof lat === 'number' && Number.isFinite(lat) && typeof lng === 'number' && Number.isFinite(lng);
+}
+
+function matchesSearch(values: Array<string | null | undefined>, query: string) {
+  if (!query) {
+    return true;
+  }
+
+  const normalized = query.toLowerCase();
+  return values.some((value) => value?.toLowerCase().includes(normalized));
+}
+
+function filterAdminAreas(adminAreas: AdminArea[], query: string) {
+  return adminAreas.filter((area) => matchesSearch([area.name, area.code, area.level], query));
+}
+
+function filterPostcodes(postcodes: Postcode[], query: string) {
+  return postcodes.filter((postcode) => matchesSearch([postcode.code, postcode.adminArea?.name], query));
+}
+
+function filterAddresses(addresses: Address[], query: string) {
+  return addresses.filter((address) =>
+    matchesSearch([address.addressUid, address.landmark, address.buildingName, address.postcode?.code, address.adminArea?.name], query),
+  );
+}
+
+export function MapPageClient() {
+  const [data, setData] = useState<MapLayers>({ adminAreas: [], postcodes: [], addresses: [] });
+  const [layers, setLayers] = useState(initialLayers);
+  const [selectedCoordinates, setSelectedCoordinates] = useState<Coordinates | null>(null);
+  const [search, setSearch] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [copyMessage, setCopyMessage] = useState('');
+
+  useEffect(() => {
+    let isMounted = true;
+
+    getMapLayers()
+      .then((layersData) => {
+        if (isMounted) {
+          setData(layersData);
+        }
+      })
+      .catch((loadError) => {
+        if (isMounted) {
+          setError(loadError instanceof Error ? loadError.message : 'Unable to load map layers.');
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const filteredData = useMemo(
+    () => ({
+      adminAreas: filterAdminAreas(data.adminAreas, search),
+      postcodes: filterPostcodes(data.postcodes, search),
+      addresses: filterAddresses(data.addresses, search),
+    }),
+    [data, search],
+  );
+
+  const coordinateCounts = useMemo(
+    () => ({
+      adminAreasWithoutCoordinates: filteredData.adminAreas.filter((area) => !hasCoordinates(area.centroidLat, area.centroidLng)).length,
+      postcodesWithoutCoordinates: filteredData.postcodes.filter((postcode) => !hasCoordinates(postcode.centroidLat, postcode.centroidLng)).length,
+      addressesWithoutCoordinates: filteredData.addresses.filter((address) => !hasCoordinates(address.latitude, address.longitude)).length,
+      visibleAdminAreas: filteredData.adminAreas.filter((area) => hasCoordinates(area.centroidLat, area.centroidLng)).length,
+      visiblePostcodes: filteredData.postcodes.filter((postcode) => hasCoordinates(postcode.centroidLat, postcode.centroidLng)).length,
+      visibleAddresses: filteredData.addresses.filter((address) => hasCoordinates(address.latitude, address.longitude)).length,
+    }),
+    [filteredData],
+  );
+
+  const visibleMarkerCount =
+    (layers.adminAreas ? coordinateCounts.visibleAdminAreas : 0) +
+    (layers.postcodes ? coordinateCounts.visiblePostcodes : 0) +
+    (layers.addresses ? coordinateCounts.visibleAddresses : 0);
+
+  async function copyCoordinates() {
+    if (!selectedCoordinates) {
+      return;
+    }
+
+    const text = `${selectedCoordinates.lat.toFixed(6)}, ${selectedCoordinates.lng.toFixed(6)}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyMessage('Coordinates copied.');
+    } catch {
+      setCopyMessage(text);
+    }
+  }
+
+  function createAddressHref() {
+    if (!selectedCoordinates) {
+      return '/addresses';
+    }
+
+    const params = new URLSearchParams({
+      create: '1',
+      lat: selectedCoordinates.lat.toFixed(6),
+      lng: selectedCoordinates.lng.toFixed(6),
+    });
+
+    return `/addresses?${params.toString()}`;
+  }
+
+  return (
+    <main className="container">
+      <div className="page-header">
+        <div>
+          <h1>Map</h1>
+          <p>Marker-based view of Rwanda postcode and national addressing records.</p>
+        </div>
+      </div>
+
+      {error ? <ErrorState message={error} /> : null}
+      {isLoading ? <LoadingState label="Loading map layers..." /> : null}
+      {!isLoading && !error && data.adminAreas.length + data.postcodes.length + data.addresses.length === 0 ? (
+        <EmptyState title="No map data" message="Create admin areas, postcodes, or addresses to see map markers." />
+      ) : null}
+
+      {!isLoading && !error ? (
+        <div className="map-layout">
+          <section className="card map-panel">
+            <label className="field" htmlFor="map-search">
+              <span>Search map records</span>
+              <input
+                id="map-search"
+                className="input"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Postcode, admin area, address UID, landmark, building"
+              />
+            </label>
+
+            <div className="map-controls">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={layers.adminAreas}
+                  onChange={(event) => setLayers({ ...layers, adminAreas: event.target.checked })}
+                />{' '}
+                Admin Areas
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={layers.postcodes}
+                  onChange={(event) => setLayers({ ...layers, postcodes: event.target.checked })}
+                />{' '}
+                Postcodes
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={layers.addresses}
+                  onChange={(event) => setLayers({ ...layers, addresses: event.target.checked })}
+                />{' '}
+                Addresses
+              </label>
+            </div>
+
+            <div className="map-stats">
+              <strong>{visibleMarkerCount}</strong>
+              <span>visible markers</span>
+            </div>
+            <p className="muted">
+              Without coordinates: {coordinateCounts.adminAreasWithoutCoordinates} admin areas,{' '}
+              {coordinateCounts.postcodesWithoutCoordinates} postcodes, {coordinateCounts.addressesWithoutCoordinates} addresses.
+            </p>
+
+            {selectedCoordinates ? (
+              <div className="map-click-card">
+                <strong>Selected coordinates</strong>
+                <p>
+                  {selectedCoordinates.lat.toFixed(6)}, {selectedCoordinates.lng.toFixed(6)}
+                </p>
+                <div className="button-row">
+                  <PrimaryButton type="button" variant="secondary" onClick={copyCoordinates}>
+                    Copy coordinates
+                  </PrimaryButton>
+                  <a className="button" href={createAddressHref()}>
+                    Create address from this location
+                  </a>
+                </div>
+                {copyMessage ? <p className="message">{copyMessage}</p> : null}
+              </div>
+            ) : (
+              <p className="muted">Click the map to inspect coordinates and create an address from that location.</p>
+            )}
+          </section>
+
+          <section className="card map-card">
+            {/* TODO: Replace marker-only admin area rendering with GeoJSON/PostGIS polygons when boundary data is exposed by the API. */}
+            <DynamicMapCanvas
+              adminAreas={filteredData.adminAreas}
+              postcodes={filteredData.postcodes}
+              addresses={filteredData.addresses}
+              layers={layers}
+              onMapClick={(coordinates) => {
+                setCopyMessage('');
+                setSelectedCoordinates(coordinates);
+              }}
+            />
+          </section>
+        </div>
+      ) : null}
+    </main>
+  );
+}

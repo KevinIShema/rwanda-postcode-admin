@@ -1,22 +1,71 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui';
+import { getDashboardCounts, type DashboardCounts } from '@/services/dashboardService';
+
+const cards: Array<{ key: keyof DashboardCounts; title: string; href: string; text: string }> = [
+  { key: 'adminAreas', title: 'Admin areas', href: '/admin-areas', text: 'Rwanda hierarchy records' },
+  { key: 'addresses', title: 'Addresses', href: '/addresses', text: 'National address records' },
+  { key: 'postcodes', title: 'Postcodes', href: '/postcodes', text: 'Public postcode units' },
+  { key: 'corrections', title: 'Corrections', href: '/corrections', text: 'Public correction requests' },
+  { key: 'approvals', title: 'Approvals', href: '/approvals', text: 'Review and approval records' },
+  { key: 'users', title: 'Users', href: '/users', text: 'Admin portal users' },
+];
+
 export default function DashboardPage() {
-  const cards = [
-    ['Admin areas', 'Manage Rwanda hierarchy'],
-    ['Addresses', 'Create, review, approve, and activate address records'],
-    ['Postcodes', 'Generate and manage public postcodes'],
-    ['Corrections', 'Review public correction requests'],
-  ];
+  const [counts, setCounts] = useState<DashboardCounts | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let isMounted = true;
+
+    getDashboardCounts()
+      .then((result) => {
+        if (isMounted) {
+          setCounts(result);
+        }
+      })
+      .catch((loadError) => {
+        if (isMounted) {
+          setError(loadError instanceof Error ? loadError.message : 'Unable to load dashboard counts.');
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   return (
     <main className="container">
-      <h1>Dashboard</h1>
-      <div className="grid">
-        {cards.map(([title, text]) => (
-          <div className="card" key={title}>
-            <h2>{title}</h2>
-            <p>{text}</p>
-          </div>
-        ))}
+      <div className="page-header">
+        <div>
+          <h1>Dashboard</h1>
+          <p>Live summary of Rwanda postcode and national addressing records.</p>
+        </div>
       </div>
+
+      {isLoading ? <LoadingState label="Loading dashboard counts..." /> : null}
+      {error ? <ErrorState message={error} /> : null}
+      {!isLoading && !error && !counts ? <EmptyState title="No dashboard data" /> : null}
+      {counts ? (
+        <div className="grid">
+          {cards.map((card) => (
+            <a className="card" key={card.key} href={card.href}>
+              <h2>{card.title}</h2>
+              <span className="metric">{counts[card.key]}</span>
+              <p className="muted">{card.text}</p>
+            </a>
+          ))}
+        </div>
+      ) : null}
     </main>
   );
 }

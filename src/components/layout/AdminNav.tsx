@@ -1,5 +1,6 @@
 const links = [
   ['Dashboard', '/dashboard'],
+  ['Map', '/map'],
   ['Admin Areas', '/admin-areas'],
   ['Addresses', '/addresses'],
   ['Postcodes', '/postcodes'],
