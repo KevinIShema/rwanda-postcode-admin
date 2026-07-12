@@ -1,5 +1,14 @@
 export type RecordStatus = 'ACTIVE' | 'INACTIVE' | 'SUSPENDED' | 'RETIRED' | 'MERGED' | 'DELETED_ERROR' | string;
 export type AddressStatus = 'DRAFT' | 'UNDER_REVIEW' | 'APPROVED' | 'ACTIVE' | 'REJECTED' | 'RETIRED' | 'MERGED' | string;
+export type SourceOfficialStatus =
+  | 'VERIFIED_OFFICIAL'
+  | 'GOVERNMENT_HOSTED'
+  | 'USED_BUT_UNVERIFIED'
+  | 'DEVELOPMENT_ONLY'
+  | 'CONFLICTING'
+  | 'RETIRED'
+  | 'PROPOSED_NEW'
+  | string;
 
 export type AdminAreaLevel = 'COUNTRY' | 'PROVINCE' | 'CITY' | 'DISTRICT' | 'SECTOR' | 'CELL' | 'VILLAGE' | string;
 
@@ -84,6 +93,49 @@ export type Address = {
   postcode?: Postcode | null;
   adminArea?: AdminArea | null;
   road?: { id: string; name?: string | null; code?: string | null } | null;
+};
+
+export type Road = {
+  id: string;
+  code?: string | null;
+  name?: string | null;
+  nameRw?: string | null;
+  nameFr?: string | null;
+  roadType?: 'NATIONAL_ROAD' | 'DISTRICT_ROAD_CLASS_1' | 'URBAN_STREET' | 'FEEDER_ROAD' | 'UNKNOWN' | string | null;
+  adminAreaId?: string | null;
+  adminArea?: AdminArea | null;
+  sourceName?: string | null;
+  sourceUrl?: string | null;
+  officialStatus?: SourceOfficialStatus | null;
+  notes?: string | null;
+  importedAt?: string | null;
+  hasGeometry?: boolean | null;
+  geometry?: unknown;
+  geom?: unknown;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type ExistingPostcodeAudit = {
+  id: string;
+  code: string;
+  normalizedCode?: string | null;
+  areaName?: string | null;
+  adminAreaCode?: string | null;
+  adminAreaId?: string | null;
+  adminArea?: AdminArea | null;
+  sourceName?: string | null;
+  sourceUrl?: string | null;
+  sourceType?: string | null;
+  officialStatus?: SourceOfficialStatus | null;
+  confidenceScore?: number | string | null;
+  evidenceNotes?: string | null;
+  verifiedAt?: string | null;
+  officialPostcodeId?: string | null;
+  officialPostcode?: Postcode | null;
+  importedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type User = {
