@@ -33,6 +33,7 @@ declare module 'leaflet' {
 
   export class Map {
     setView(center: LatLngExpression, zoom?: number): this;
+    fitBounds(bounds: LatLngBounds, options?: FitBoundsOptions): this;
   }
 
   export type DivIconOptions = {
@@ -65,9 +66,34 @@ declare module 'leaflet' {
     constructor(urlTemplate: string, options?: TileLayerOptions);
   }
 
+  export type PathOptions = {
+    color?: string;
+    fillColor?: string;
+    fillOpacity?: number;
+    opacity?: number;
+    weight?: number;
+  };
+
+  export type GeoJSONOptions = {
+    style?: PathOptions | ((feature?: unknown) => PathOptions);
+  };
+
+  export class LatLngBounds {
+    isValid(): boolean;
+  }
+
+  export class GeoJSON<P = unknown, G = unknown> {
+    constructor(geojson?: unknown, options?: GeoJSONOptions);
+    getBounds(): LatLngBounds;
+  }
+
+  export function geoJSON(geojson?: unknown, options?: GeoJSONOptions): GeoJSON;
+
   const L: {
     divIcon: typeof divIcon;
+    geoJSON: typeof geoJSON;
     DivIcon: typeof DivIcon;
+    GeoJSON: typeof GeoJSON;
     Map: typeof Map;
     Marker: typeof Marker;
     TileLayer: typeof TileLayer;

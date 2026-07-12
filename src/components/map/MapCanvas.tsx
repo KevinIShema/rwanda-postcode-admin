@@ -1,13 +1,14 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import L from 'leaflet';
 import type { DivIcon } from 'leaflet';
-import { MapContainer, Marker, Popup, TileLayer, useMapEvents } from 'react-leaflet';
-import type { Address, AdminArea, Postcode } from '@/types';
+import { GeoJSON, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import type { Address, AdminArea, AdminAreaBoundaryCollection, AdminAreaBoundaryFeature, Postcode } from '@/types';
 
 type LayerVisibility = {
-  adminAreas: boolean;
+  adminBoundaryPolygons: boolean;
+  adminAreaMarkers: boolean;
   postcodes: boolean;
   addresses: boolean;
 };
@@ -19,6 +20,7 @@ type Coordinates = {
 
 type MapCanvasProps = {
   adminAreas: AdminArea[];
+  adminAreaBoundaries: AdminAreaBoundaryCollection;
   postcodes: Postcode[];
   addresses: Address[];
   layers: LayerVisibility;
@@ -59,6 +61,14 @@ function formatCoordinate(value?: number | null) {
   return hasNumber(value) ? value.toFixed(6) : '-';
 }
 
+function hasBoundaryFeatures(boundaries: AdminAreaBoundaryCollection) {
+  return boundaries.features.length > 0;
+}
+
+function getBoundaryKey(feature: AdminAreaBoundaryFeature, index: number) {
+  return String(feature.id ?? feature.properties?.id ?? feature.properties?.code ?? index);
+}
+
 function MapClickHandler({ onMapClick }: { onMapClick: (coordinates: Coordinates) => void }) {
   useMapEvents({
     click(event) {
@@ -69,11 +79,44 @@ function MapClickHandler({ onMapClick }: { onMapClick: (coordinates: Coordinates
   return null;
 }
 
+function BoundaryBounds({ boundaries }: { boundaries: AdminAreaBoundaryCollection }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!hasBoundaryFeatures(boundaries)) {
+      return;
+    }
+
+    const boundaryLayer = L.geoJSON(boundaries);
+    const bounds = boundaryLayer.getBounds();
+
+    if (bounds.isValid()) {
+      map.fitBounds(bounds, { padding: [24, 24] });
+    }
+  }, [boundaries, map]);
+
+  return null;
+}
+
 function PopupRow({ label, value }: { label: string; value?: string | number | null }) {
   return (
     <p>
       <strong>{label}:</strong> {value ?? '-'}
     </p>
+  );
+}
+
+function AdminAreaBoundaryPopup({ feature }: { feature: AdminAreaBoundaryFeature }) {
+  const properties = feature.properties;
+
+  return (
+    <div className="map-popup">
+      <h3>{properties?.name ?? 'Admin boundary'}</h3>
+      <PopupRow label="Code" value={properties?.code} />
+      <PopupRow label="Name" value={properties?.name} />
+      <PopupRow label="Level" value={properties?.level} />
+      <PopupRow label="Status" value={properties?.status} />
+    </div>
   );
 }
 
@@ -115,7 +158,7 @@ function AddressPopup({ address }: { address: Address }) {
   );
 }
 
-export function MapCanvas({ adminAreas, postcodes, addresses, layers, onMapClick }: MapCanvasProps) {
+export function MapCanvas({ adminAreas, adminAreaBoundaries, postcodes, addresses, layers, onMapClick }: MapCanvasProps) {
   const tileUrl = process.env.NEXT_PUBLIC_MAP_TILE_URL ?? 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 
   const adminAreaMarkers = useMemo(
@@ -138,8 +181,29 @@ export function MapCanvas({ adminAreas, postcodes, addresses, layers, onMapClick
         url={tileUrl}
       />
       <MapClickHandler onMapClick={onMapClick} />
+      <BoundaryBounds boundaries={adminAreaBoundaries} />
 
-      {layers.adminAreas
+      {layers.adminBoundaryPolygons
+        ? adminAreaBoundaries.features.map((feature, index) => (
+            <GeoJSON
+              key={`admin-boundary-${getBoundaryKey(feature, index)}`}
+              data={feature}
+              style={{
+                color: '#1d4ed8',
+                fillColor: '#3b82f6',
+                fillOpacity: 0.18,
+                opacity: 0.9,
+                weight: 1.6,
+              }}
+            >
+              <Popup>
+                <AdminAreaBoundaryPopup feature={feature} />
+              </Popup>
+            </GeoJSON>
+          ))
+        : null}
+
+      {layers.adminAreaMarkers
         ? adminAreaMarkers.map((area) => (
             <Marker key={`admin-area-${area.id}`} position={[area.centroidLat as number, area.centroidLng as number]} icon={markerIcons['admin-area']}>
               <Popup>

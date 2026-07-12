@@ -20,6 +20,32 @@ export type AdminArea = {
   children?: AdminArea[];
 };
 
+export type GeoJsonGeometry = {
+  type: string;
+  coordinates: unknown;
+};
+
+export type AdminAreaBoundaryProperties = {
+  id?: string | number | null;
+  code?: string | null;
+  name?: string | null;
+  level?: AdminAreaLevel | null;
+  status?: RecordStatus | null;
+  [key: string]: unknown;
+};
+
+export type AdminAreaBoundaryFeature = {
+  type: 'Feature';
+  id?: string | number;
+  geometry: GeoJsonGeometry | null;
+  properties: AdminAreaBoundaryProperties | null;
+};
+
+export type AdminAreaBoundaryCollection = {
+  type: 'FeatureCollection';
+  features: AdminAreaBoundaryFeature[];
+};
+
 export type Postcode = {
   id: string;
   code: string;

@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useState } from 'react';
 import { EmptyState, ErrorState, LoadingState, PrimaryButton } from '@/components/ui';
 import { getMapLayers, type MapLayers } from '@/services/mapService';
-import type { Address, AdminArea, Postcode } from '@/types';
+import type { Address, AdminArea, AdminAreaBoundaryCollection, Postcode } from '@/types';
 
 const DynamicMapCanvas = dynamic(() => import('./MapCanvas').then((module) => module.MapCanvas), {
   ssr: false,
@@ -12,7 +12,8 @@ const DynamicMapCanvas = dynamic(() => import('./MapCanvas').then((module) => mo
 });
 
 type LayerVisibility = {
-  adminAreas: boolean;
+  adminBoundaryPolygons: boolean;
+  adminAreaMarkers: boolean;
   postcodes: boolean;
   addresses: boolean;
 };
@@ -23,9 +24,15 @@ type Coordinates = {
 };
 
 const initialLayers: LayerVisibility = {
-  adminAreas: true,
+  adminBoundaryPolygons: true,
+  adminAreaMarkers: true,
   postcodes: true,
   addresses: true,
+};
+
+const emptyBoundaries: AdminAreaBoundaryCollection = {
+  type: 'FeatureCollection',
+  features: [],
 };
 
 function hasCoordinates(lat?: number | null, lng?: number | null) {
@@ -45,6 +52,27 @@ function filterAdminAreas(adminAreas: AdminArea[], query: string) {
   return adminAreas.filter((area) => matchesSearch([area.name, area.code, area.level], query));
 }
 
+function filterAdminAreaBoundaries(boundaries: AdminAreaBoundaryCollection, query: string): AdminAreaBoundaryCollection {
+  if (!query) {
+    return boundaries;
+  }
+
+  return {
+    type: 'FeatureCollection',
+    features: boundaries.features.filter((feature) =>
+      matchesSearch(
+        [
+          feature.properties?.name,
+          feature.properties?.code,
+          feature.properties?.level,
+          feature.properties?.status,
+        ].map((value) => (typeof value === 'string' ? value : value == null ? null : String(value))),
+        query,
+      ),
+    ),
+  };
+}
+
 function filterPostcodes(postcodes: Postcode[], query: string) {
   return postcodes.filter((postcode) => matchesSearch([postcode.code, postcode.adminArea?.name], query));
 }
@@ -56,7 +84,7 @@ function filterAddresses(addresses: Address[], query: string) {
 }
 
 export function MapPageClient() {
-  const [data, setData] = useState<MapLayers>({ adminAreas: [], postcodes: [], addresses: [] });
+  const [data, setData] = useState<MapLayers>({ adminAreas: [], adminAreaBoundaries: emptyBoundaries, postcodes: [], addresses: [] });
   const [layers, setLayers] = useState(initialLayers);
   const [selectedCoordinates, setSelectedCoordinates] = useState<Coordinates | null>(null);
   const [search, setSearch] = useState('');
@@ -92,6 +120,7 @@ export function MapPageClient() {
   const filteredData = useMemo(
     () => ({
       adminAreas: filterAdminAreas(data.adminAreas, search),
+      adminAreaBoundaries: filterAdminAreaBoundaries(data.adminAreaBoundaries, search),
       postcodes: filterPostcodes(data.postcodes, search),
       addresses: filterAddresses(data.addresses, search),
     }),
@@ -106,12 +135,13 @@ export function MapPageClient() {
       visibleAdminAreas: filteredData.adminAreas.filter((area) => hasCoordinates(area.centroidLat, area.centroidLng)).length,
       visiblePostcodes: filteredData.postcodes.filter((postcode) => hasCoordinates(postcode.centroidLat, postcode.centroidLng)).length,
       visibleAddresses: filteredData.addresses.filter((address) => hasCoordinates(address.latitude, address.longitude)).length,
+      visibleBoundaries: filteredData.adminAreaBoundaries.features.length,
     }),
     [filteredData],
   );
 
   const visibleMarkerCount =
-    (layers.adminAreas ? coordinateCounts.visibleAdminAreas : 0) +
+    (layers.adminAreaMarkers ? coordinateCounts.visibleAdminAreas : 0) +
     (layers.postcodes ? coordinateCounts.visiblePostcodes : 0) +
     (layers.addresses ? coordinateCounts.visibleAddresses : 0);
 
@@ -148,14 +178,16 @@ export function MapPageClient() {
       <div className="page-header">
         <div>
           <h1>Map</h1>
-          <p>Marker-based view of Rwanda postcode and national addressing records.</p>
+          <p>Geographic view of Rwanda administrative boundaries, postcodes, and national addressing records.</p>
         </div>
       </div>
 
       {error ? <ErrorState message={error} /> : null}
       {isLoading ? <LoadingState label="Loading map layers..." /> : null}
-      {!isLoading && !error && data.adminAreas.length + data.postcodes.length + data.addresses.length === 0 ? (
-        <EmptyState title="No map data" message="Create admin areas, postcodes, or addresses to see map markers." />
+      {!isLoading &&
+      !error &&
+      data.adminAreaBoundaries.features.length + data.adminAreas.length + data.postcodes.length + data.addresses.length === 0 ? (
+        <EmptyState title="No map data" message="Create admin areas, postcodes, or addresses to see records on the map." />
       ) : null}
 
       {!isLoading && !error ? (
@@ -176,10 +208,18 @@ export function MapPageClient() {
               <label>
                 <input
                   type="checkbox"
-                  checked={layers.adminAreas}
-                  onChange={(event) => setLayers({ ...layers, adminAreas: event.target.checked })}
+                  checked={layers.adminBoundaryPolygons}
+                  onChange={(event) => setLayers({ ...layers, adminBoundaryPolygons: event.target.checked })}
                 />{' '}
-                Admin Areas
+                Admin boundary polygons
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={layers.adminAreaMarkers}
+                  onChange={(event) => setLayers({ ...layers, adminAreaMarkers: event.target.checked })}
+                />{' '}
+                Admin area markers
               </label>
               <label>
                 <input
@@ -203,6 +243,9 @@ export function MapPageClient() {
               <strong>{visibleMarkerCount}</strong>
               <span>visible markers</span>
             </div>
+            <p className="muted">
+              {layers.adminBoundaryPolygons ? coordinateCounts.visibleBoundaries : 0} admin boundary polygons visible.
+            </p>
             <p className="muted">
               Without coordinates: {coordinateCounts.adminAreasWithoutCoordinates} admin areas,{' '}
               {coordinateCounts.postcodesWithoutCoordinates} postcodes, {coordinateCounts.addressesWithoutCoordinates} addresses.
@@ -230,9 +273,9 @@ export function MapPageClient() {
           </section>
 
           <section className="card map-card">
-            {/* TODO: Replace marker-only admin area rendering with GeoJSON/PostGIS polygons when boundary data is exposed by the API. */}
             <DynamicMapCanvas
               adminAreas={filteredData.adminAreas}
+              adminAreaBoundaries={filteredData.adminAreaBoundaries}
               postcodes={filteredData.postcodes}
               addresses={filteredData.addresses}
               layers={layers}
