@@ -116,6 +116,66 @@ export type Road = {
   updatedAt?: string;
 };
 
+export type PostcodeRuleStatus = 'DRAFT' | 'ACTIVE' | 'RETIRED' | string;
+export type PostcodeCandidateStatus = 'GENERATED' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED' | 'ADOPTED' | 'CONFLICTING' | string;
+export type PostcodeGenerationScope = 'PILOT' | 'DISTRICT' | 'SECTOR' | 'CELL' | 'VILLAGE' | 'ROAD_CLUSTER' | 'SPECIAL_ZONE' | string;
+export type PostcodeCodeSource = 'GENERATED' | 'EXISTING_AUDIT' | 'MANUAL_PROPOSAL' | string;
+
+export type PostcodeGenerationRule = {
+  id: string;
+  name: string;
+  description?: string | null;
+  scope: PostcodeGenerationScope;
+  formatPattern: string;
+  countryCode?: string | null;
+  prefixStrategy?: string | null;
+  unitStrategy?: string | null;
+  startSequence?: number | null;
+  currentSequence?: number | null;
+  allowRoadCodeLink?: boolean | null;
+  requireExistingAuditCheck?: boolean | null;
+  status?: PostcodeRuleStatus | null;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type PostcodeCandidate = {
+  id: string;
+  code: string;
+  normalizedCode?: string | null;
+  source?: PostcodeCodeSource | null;
+  status?: PostcodeCandidateStatus | null;
+  generationRuleId?: string | null;
+  generationRule?: PostcodeGenerationRule | null;
+  adminAreaId?: string | null;
+  adminArea?: AdminArea | null;
+  roadId?: string | null;
+  road?: Road | null;
+  existingPostcodeAuditId?: string | null;
+  linkedPostcodeId?: string | null;
+  linkedPostcode?: Postcode | null;
+  type?: string | null;
+  centroidLat?: number | null;
+  centroidLng?: number | null;
+  conflictReason?: string | null;
+  reviewNotes?: string | null;
+  approvedAt?: string | null;
+  adoptedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type PostcodeGenerationPreviewRow = {
+  code: string;
+  normalizedCode?: string | null;
+  adminArea?: AdminArea | null;
+  road?: Road | null;
+  roadId?: string | null;
+  conflictStatus?: string | null;
+  conflictReason?: string | null;
+  existingPostcodeAuditId?: string | null;
+};
+
 export type ExistingPostcodeAudit = {
   id: string;
   code: string;

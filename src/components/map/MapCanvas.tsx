@@ -4,13 +4,15 @@ import { useEffect, useMemo } from 'react';
 import L from 'leaflet';
 import type { DivIcon } from 'leaflet';
 import { GeoJSON, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
-import type { Address, AdminArea, AdminAreaBoundaryCollection, AdminAreaBoundaryFeature, Postcode } from '@/types';
+import type { Address, AdminArea, AdminAreaBoundaryCollection, AdminAreaBoundaryFeature, GeoJsonGeometry, Postcode, PostcodeCandidate, Road } from '@/types';
 
 type LayerVisibility = {
   adminBoundaryPolygons: boolean;
+  roads: boolean;
   adminAreaMarkers: boolean;
   postcodes: boolean;
   addresses: boolean;
+  postcodeCandidates: boolean;
 };
 
 type Coordinates = {
@@ -21,13 +23,15 @@ type Coordinates = {
 type MapCanvasProps = {
   adminAreas: AdminArea[];
   adminAreaBoundaries: AdminAreaBoundaryCollection;
+  roads: Road[];
   postcodes: Postcode[];
   addresses: Address[];
+  postcodeCandidates: PostcodeCandidate[];
   layers: LayerVisibility;
   onMapClick: (coordinates: Coordinates) => void;
 };
 
-type MarkerKind = 'admin-area' | 'postcode' | 'address';
+type MarkerKind = 'admin-area' | 'postcode' | 'address' | 'candidate';
 
 const markerIcons: Record<MarkerKind, DivIcon> = {
   'admin-area': L.divIcon({
@@ -51,6 +55,22 @@ const markerIcons: Record<MarkerKind, DivIcon> = {
     iconAnchor: [16, 16],
     popupAnchor: [0, -16],
   }),
+  candidate: L.divIcon({
+    className: 'map-marker map-marker-candidate',
+    html: '<span>CA</span>',
+    iconSize: [32, 32],
+    iconAnchor: [16, 16],
+    popupAnchor: [0, -16],
+  }),
+};
+
+const candidateStatusLabels: Record<string, string> = {
+  GENERATED: 'Generated',
+  UNDER_REVIEW: 'Under review',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  ADOPTED: 'Adopted',
+  CONFLICTING: 'Conflicting',
 };
 
 function hasNumber(value: unknown): value is number {
@@ -106,6 +126,12 @@ function PopupRow({ label, value }: { label: string; value?: string | number | n
   );
 }
 
+function CandidateStatusBadge({ status }: { status?: string | null }) {
+  const value = status ?? 'UNKNOWN';
+  const label = candidateStatusLabels[value] ?? value;
+  return <span className={`status status-${value.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>{label}</span>;
+}
+
 function AdminAreaBoundaryPopup({ feature }: { feature: AdminAreaBoundaryFeature }) {
   const properties = feature.properties;
 
@@ -143,6 +169,33 @@ function PostcodePopup({ postcode }: { postcode: Postcode }) {
   );
 }
 
+function RoadPopup({ road }: { road: Road }) {
+  return (
+    <div className="map-popup">
+      <h3>{road.name ?? road.code ?? 'Road'}</h3>
+      <PopupRow label="Code" value={road.code} />
+      <PopupRow label="Name" value={road.name} />
+      <PopupRow label="Type" value={road.roadType} />
+      <PopupRow label="Admin area" value={road.adminArea?.name} />
+      <PopupRow label="Official status" value={road.officialStatus} />
+    </div>
+  );
+}
+
+function PostcodeCandidatePopup({ candidate }: { candidate: PostcodeCandidate }) {
+  return (
+    <div className="map-popup">
+      <h3>{candidate.code}</h3>
+      <p>
+        <strong>Status:</strong> <CandidateStatusBadge status={candidate.status} />
+      </p>
+      <PopupRow label="Admin area" value={candidate.adminArea?.name ?? candidate.adminArea?.code} />
+      <PopupRow label="Road" value={candidate.road?.name ?? candidate.road?.code} />
+      <PopupRow label="Conflict reason" value={candidate.conflictReason} />
+    </div>
+  );
+}
+
 function AddressPopup({ address }: { address: Address }) {
   return (
     <div className="map-popup">
@@ -158,7 +211,36 @@ function AddressPopup({ address }: { address: Address }) {
   );
 }
 
-export function MapCanvas({ adminAreas, adminAreaBoundaries, postcodes, addresses, layers, onMapClick }: MapCanvasProps) {
+function getRoadGeometry(road: Road): GeoJsonGeometry | null {
+  const geometry = road.geometry ?? road.geom;
+  if (!geometry || typeof geometry !== 'object') {
+    return null;
+  }
+
+  const maybeGeometry = geometry as { type?: unknown; coordinates?: unknown };
+  return typeof maybeGeometry.type === 'string' && 'coordinates' in maybeGeometry
+    ? { type: maybeGeometry.type, coordinates: maybeGeometry.coordinates }
+    : null;
+}
+
+function getRoadFeature(road: Road): AdminAreaBoundaryFeature | null {
+  const geometry = getRoadGeometry(road);
+  if (!geometry) {
+    return null;
+  }
+
+  return {
+    type: 'Feature',
+    geometry,
+    properties: {
+      id: road.id,
+      code: road.code,
+      name: road.name,
+    },
+  };
+}
+
+export function MapCanvas({ adminAreas, adminAreaBoundaries, roads, postcodes, addresses, postcodeCandidates, layers, onMapClick }: MapCanvasProps) {
   const tileUrl = process.env.NEXT_PUBLIC_MAP_TILE_URL ?? 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 
   const adminAreaMarkers = useMemo(
@@ -172,6 +254,18 @@ export function MapCanvas({ adminAreas, adminAreaBoundaries, postcodes, addresse
   const addressMarkers = useMemo(
     () => addresses.filter((address) => hasNumber(address.latitude) && hasNumber(address.longitude)),
     [addresses],
+  );
+  const candidateMarkers = useMemo(
+    () => postcodeCandidates.filter((candidate) => hasNumber(candidate.centroidLat) && hasNumber(candidate.centroidLng)),
+    [postcodeCandidates],
+  );
+  const roadFeatures = useMemo(
+    () =>
+      roads.reduce<Array<{ road: Road; feature: AdminAreaBoundaryFeature }>>((entries, road) => {
+        const feature = getRoadFeature(road);
+        return feature ? [...entries, { road, feature }] : entries;
+      }, []),
+    [roads],
   );
 
   return (
@@ -198,6 +292,24 @@ export function MapCanvas({ adminAreas, adminAreaBoundaries, postcodes, addresse
             >
               <Popup>
                 <AdminAreaBoundaryPopup feature={feature} />
+              </Popup>
+            </GeoJSON>
+          ))
+        : null}
+
+      {layers.roads
+        ? roadFeatures.map(({ road, feature }) => (
+            <GeoJSON
+              key={`road-${road.id}`}
+              data={feature}
+              style={{
+                color: '#0f766e',
+                opacity: 0.9,
+                weight: 3,
+              }}
+            >
+              <Popup>
+                <RoadPopup road={road} />
               </Popup>
             </GeoJSON>
           ))
@@ -236,6 +348,20 @@ export function MapCanvas({ adminAreas, adminAreaBoundaries, postcodes, addresse
             >
               <Popup>
                 <AddressPopup address={address} />
+              </Popup>
+            </Marker>
+          ))
+        : null}
+
+      {layers.postcodeCandidates
+        ? candidateMarkers.map((candidate) => (
+            <Marker
+              key={`postcode-candidate-${candidate.id}`}
+              position={[candidate.centroidLat as number, candidate.centroidLng as number]}
+              icon={markerIcons.candidate}
+            >
+              <Popup>
+                <PostcodeCandidatePopup candidate={candidate} />
               </Popup>
             </Marker>
           ))

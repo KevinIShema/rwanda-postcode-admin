@@ -4,6 +4,7 @@ import { getApprovals } from './approvalService';
 import { getCorrections } from './correctionService';
 import { getExistingPostcodeAudits } from './existingPostcodeAuditService';
 import { getPostcodes } from './postcodeService';
+import { getPostcodeCandidates } from './postcodeGenerationService';
 import { getRoads } from './roadService';
 import { getUsers } from './userService';
 
@@ -18,10 +19,14 @@ export type DashboardCounts = {
   verifiedRoadCodes: number;
   existingPostcodeAudits: number;
   conflictingPostcodeAudits: number;
+  generatedCandidates: number;
+  conflictingCandidates: number;
+  approvedCandidates: number;
+  adoptedCandidates: number;
 };
 
 export async function getDashboardCounts(): Promise<DashboardCounts> {
-  const [adminAreas, addresses, postcodes, corrections, approvals, users, roads, existingPostcodeAudits] = await Promise.all([
+  const [adminAreas, addresses, postcodes, corrections, approvals, users, roads, existingPostcodeAudits, candidates] = await Promise.all([
     getAdminAreas(),
     getAddresses(),
     getPostcodes(),
@@ -30,6 +35,7 @@ export async function getDashboardCounts(): Promise<DashboardCounts> {
     getUsers(),
     getRoads(),
     getExistingPostcodeAudits(),
+    getPostcodeCandidates(),
   ]);
 
   return {
@@ -43,5 +49,9 @@ export async function getDashboardCounts(): Promise<DashboardCounts> {
     verifiedRoadCodes: roads.filter((road) => road.code && road.officialStatus === 'VERIFIED_OFFICIAL').length,
     existingPostcodeAudits: existingPostcodeAudits.length,
     conflictingPostcodeAudits: existingPostcodeAudits.filter((record) => record.officialStatus === 'CONFLICTING').length,
+    generatedCandidates: candidates.filter((candidate) => candidate.status === 'GENERATED').length,
+    conflictingCandidates: candidates.filter((candidate) => candidate.status === 'CONFLICTING').length,
+    approvedCandidates: candidates.filter((candidate) => candidate.status === 'APPROVED').length,
+    adoptedCandidates: candidates.filter((candidate) => candidate.status === 'ADOPTED').length,
   };
 }

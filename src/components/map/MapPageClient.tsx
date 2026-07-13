@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useState } from 'react';
 import { EmptyState, ErrorState, LoadingState, PrimaryButton } from '@/components/ui';
 import { getMapLayers, type MapLayers } from '@/services/mapService';
-import type { Address, AdminArea, AdminAreaBoundaryCollection, Postcode } from '@/types';
+import type { Address, AdminArea, AdminAreaBoundaryCollection, Postcode, PostcodeCandidate, Road } from '@/types';
 
 const DynamicMapCanvas = dynamic(() => import('./MapCanvas').then((module) => module.MapCanvas), {
   ssr: false,
@@ -13,9 +13,11 @@ const DynamicMapCanvas = dynamic(() => import('./MapCanvas').then((module) => mo
 
 type LayerVisibility = {
   adminBoundaryPolygons: boolean;
+  roads: boolean;
   adminAreaMarkers: boolean;
   postcodes: boolean;
   addresses: boolean;
+  postcodeCandidates: boolean;
 };
 
 type Coordinates = {
@@ -25,9 +27,11 @@ type Coordinates = {
 
 const initialLayers: LayerVisibility = {
   adminBoundaryPolygons: true,
+  roads: true,
   adminAreaMarkers: true,
   postcodes: true,
   addresses: true,
+  postcodeCandidates: false,
 };
 
 const emptyBoundaries: AdminAreaBoundaryCollection = {
@@ -77,17 +81,48 @@ function filterPostcodes(postcodes: Postcode[], query: string) {
   return postcodes.filter((postcode) => matchesSearch([postcode.code, postcode.adminArea?.name], query));
 }
 
+function filterRoads(roads: Road[], query: string) {
+  return roads.filter((road) => matchesSearch([road.code, road.name, road.adminArea?.name, road.roadType], query));
+}
+
 function filterAddresses(addresses: Address[], query: string) {
   return addresses.filter((address) =>
     matchesSearch([address.addressUid, address.landmark, address.buildingName, address.postcode?.code, address.adminArea?.name], query),
   );
 }
 
+function filterPostcodeCandidates(candidates: PostcodeCandidate[], query: string, status: string) {
+  return candidates.filter(
+    (candidate) =>
+      (!status || candidate.status === status) &&
+      matchesSearch(
+        [
+          candidate.code,
+          candidate.status,
+          candidate.adminArea?.name,
+          candidate.adminArea?.code,
+          candidate.road?.name,
+          candidate.road?.code,
+          candidate.conflictReason,
+        ],
+        query,
+      ),
+  );
+}
+
 export function MapPageClient() {
-  const [data, setData] = useState<MapLayers>({ adminAreas: [], adminAreaBoundaries: emptyBoundaries, postcodes: [], addresses: [] });
+  const [data, setData] = useState<MapLayers>({
+    adminAreas: [],
+    adminAreaBoundaries: emptyBoundaries,
+    roads: [],
+    postcodes: [],
+    addresses: [],
+    postcodeCandidates: [],
+  });
   const [layers, setLayers] = useState(initialLayers);
   const [selectedCoordinates, setSelectedCoordinates] = useState<Coordinates | null>(null);
   const [search, setSearch] = useState('');
+  const [candidateStatusFilter, setCandidateStatusFilter] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [copyMessage, setCopyMessage] = useState('');
@@ -121,10 +156,12 @@ export function MapPageClient() {
     () => ({
       adminAreas: filterAdminAreas(data.adminAreas, search),
       adminAreaBoundaries: filterAdminAreaBoundaries(data.adminAreaBoundaries, search),
+      roads: filterRoads(data.roads, search),
       postcodes: filterPostcodes(data.postcodes, search),
       addresses: filterAddresses(data.addresses, search),
+      postcodeCandidates: filterPostcodeCandidates(data.postcodeCandidates, search, candidateStatusFilter),
     }),
-    [data, search],
+    [data, search, candidateStatusFilter],
   );
 
   const coordinateCounts = useMemo(
@@ -132,10 +169,13 @@ export function MapPageClient() {
       adminAreasWithoutCoordinates: filteredData.adminAreas.filter((area) => !hasCoordinates(area.centroidLat, area.centroidLng)).length,
       postcodesWithoutCoordinates: filteredData.postcodes.filter((postcode) => !hasCoordinates(postcode.centroidLat, postcode.centroidLng)).length,
       addressesWithoutCoordinates: filteredData.addresses.filter((address) => !hasCoordinates(address.latitude, address.longitude)).length,
+      candidatesWithoutCoordinates: filteredData.postcodeCandidates.filter((candidate) => !hasCoordinates(candidate.centroidLat, candidate.centroidLng)).length,
       visibleAdminAreas: filteredData.adminAreas.filter((area) => hasCoordinates(area.centroidLat, area.centroidLng)).length,
       visiblePostcodes: filteredData.postcodes.filter((postcode) => hasCoordinates(postcode.centroidLat, postcode.centroidLng)).length,
       visibleAddresses: filteredData.addresses.filter((address) => hasCoordinates(address.latitude, address.longitude)).length,
+      visibleCandidates: filteredData.postcodeCandidates.filter((candidate) => hasCoordinates(candidate.centroidLat, candidate.centroidLng)).length,
       visibleBoundaries: filteredData.adminAreaBoundaries.features.length,
+      visibleRoads: filteredData.roads.filter((road) => road.geometry || road.geom).length,
     }),
     [filteredData],
   );
@@ -143,7 +183,8 @@ export function MapPageClient() {
   const visibleMarkerCount =
     (layers.adminAreaMarkers ? coordinateCounts.visibleAdminAreas : 0) +
     (layers.postcodes ? coordinateCounts.visiblePostcodes : 0) +
-    (layers.addresses ? coordinateCounts.visibleAddresses : 0);
+    (layers.addresses ? coordinateCounts.visibleAddresses : 0) +
+    (layers.postcodeCandidates ? coordinateCounts.visibleCandidates : 0);
 
   async function copyCoordinates() {
     if (!selectedCoordinates) {
@@ -186,8 +227,14 @@ export function MapPageClient() {
       {isLoading ? <LoadingState label="Loading map layers..." /> : null}
       {!isLoading &&
       !error &&
-      data.adminAreaBoundaries.features.length + data.adminAreas.length + data.postcodes.length + data.addresses.length === 0 ? (
-        <EmptyState title="No map data" message="Create admin areas, postcodes, or addresses to see records on the map." />
+      data.adminAreaBoundaries.features.length +
+        data.adminAreas.length +
+        data.roads.length +
+        data.postcodes.length +
+        data.addresses.length +
+        data.postcodeCandidates.length ===
+        0 ? (
+        <EmptyState title="No map data" message="Create admin areas, roads, postcodes, addresses, or candidates to see records on the map." />
       ) : null}
 
       {!isLoading && !error ? (
@@ -224,6 +271,14 @@ export function MapPageClient() {
               <label>
                 <input
                   type="checkbox"
+                  checked={layers.roads}
+                  onChange={(event) => setLayers({ ...layers, roads: event.target.checked })}
+                />{' '}
+                Roads
+              </label>
+              <label>
+                <input
+                  type="checkbox"
                   checked={layers.postcodes}
                   onChange={(event) => setLayers({ ...layers, postcodes: event.target.checked })}
                 />{' '}
@@ -237,7 +292,33 @@ export function MapPageClient() {
                 />{' '}
                 Addresses
               </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={layers.postcodeCandidates}
+                  onChange={(event) => setLayers({ ...layers, postcodeCandidates: event.target.checked })}
+                />{' '}
+                Postcode Candidates
+              </label>
             </div>
+
+            <label className="field" htmlFor="candidate-status-filter">
+              <span>Candidate status</span>
+              <select
+                id="candidate-status-filter"
+                className="input"
+                value={candidateStatusFilter}
+                onChange={(event) => setCandidateStatusFilter(event.target.value)}
+                disabled={!layers.postcodeCandidates}
+              >
+                <option value="">All candidate statuses</option>
+                {['GENERATED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'ADOPTED', 'CONFLICTING'].map((status) => (
+                  <option key={status} value={status}>
+                    {status.replace(/_/g, ' ')}
+                  </option>
+                ))}
+              </select>
+            </label>
 
             <div className="map-stats">
               <strong>{visibleMarkerCount}</strong>
@@ -246,9 +327,11 @@ export function MapPageClient() {
             <p className="muted">
               {layers.adminBoundaryPolygons ? coordinateCounts.visibleBoundaries : 0} admin boundary polygons visible.
             </p>
+            <p className="muted">{layers.roads ? coordinateCounts.visibleRoads : 0} road geometries visible.</p>
             <p className="muted">
               Without coordinates: {coordinateCounts.adminAreasWithoutCoordinates} admin areas,{' '}
-              {coordinateCounts.postcodesWithoutCoordinates} postcodes, {coordinateCounts.addressesWithoutCoordinates} addresses.
+              {coordinateCounts.postcodesWithoutCoordinates} postcodes, {coordinateCounts.addressesWithoutCoordinates} addresses,{' '}
+              {coordinateCounts.candidatesWithoutCoordinates} candidates.
             </p>
 
             {selectedCoordinates ? (
@@ -276,8 +359,10 @@ export function MapPageClient() {
             <DynamicMapCanvas
               adminAreas={filteredData.adminAreas}
               adminAreaBoundaries={filteredData.adminAreaBoundaries}
+              roads={filteredData.roads}
               postcodes={filteredData.postcodes}
               addresses={filteredData.addresses}
+              postcodeCandidates={filteredData.postcodeCandidates}
               layers={layers}
               onMapClick={(coordinates) => {
                 setCopyMessage('');

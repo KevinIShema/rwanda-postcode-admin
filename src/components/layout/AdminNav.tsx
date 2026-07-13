@@ -6,6 +6,9 @@ const links = [
   ['Postcodes', '/postcodes'],
   ['Roads', '/roads'],
   ['Existing Postcode Audit', '/existing-postcode-audits'],
+  ['Generation Rules', '/postcode-generation/rules'],
+  ['Pilot Generation', '/postcode-generation/pilot'],
+  ['Postcode Candidates', '/postcode-generation/candidates'],
   ['Approvals', '/approvals'],
   ['Corrections', '/corrections'],
   ['Imports', '/imports'],
@@ -16,9 +19,22 @@ export function AdminNav() {
   return (
     <nav className="nav">
       <strong>Rwanda Postcode Admin</strong>
-      {links.map(([label, href]) => (
-        <a key={href} href={href}>{label}</a>
-      ))}
+      {links.map(([label, href]) =>
+        label === 'Generation Rules' ? (
+          <span className="nav-group" key="postcode-generation">
+            <span>Postcode Generation</span>
+            <a href={href}>{label}</a>
+          </span>
+        ) : href.startsWith('/postcode-generation/') ? (
+          <a className="nav-subitem" key={href} href={href}>
+            {label}
+          </a>
+        ) : (
+          <a key={href} href={href}>
+            {label}
+          </a>
+        ),
+      )}
     </nav>
   );
 }
