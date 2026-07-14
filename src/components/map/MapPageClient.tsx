@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useState } from 'react';
 import { EmptyState, ErrorState, LoadingState, PrimaryButton } from '@/components/ui';
 import { getMapLayers, type MapLayers } from '@/services/mapService';
-import type { Address, AddressQualityCheck, AddressReviewTask, AdminArea, AdminAreaBoundaryCollection, Postcode, PostcodeCandidate, Road } from '@/types';
+import type { Address, AddressQualityCheck, AddressReviewTask, AdminArea, AdminAreaBoundaryCollection, OfficialDataConflict, PilotArea, Postcode, PostcodeCandidate, Road } from '@/types';
 
 const DynamicMapCanvas = dynamic(() => import('./MapCanvas').then((module) => module.MapCanvas), {
   ssr: false,
@@ -21,6 +21,7 @@ type LayerVisibility = {
   failedQualityAddresses: boolean;
   warningQualityAddresses: boolean;
   openReviewTasks: boolean;
+  pilotAreaLayer: boolean;
 };
 
 type Coordinates = {
@@ -38,6 +39,7 @@ const initialLayers: LayerVisibility = {
   failedQualityAddresses: false,
   warningQualityAddresses: false,
   openReviewTasks: false,
+  pilotAreaLayer: false,
 };
 
 const emptyBoundaries: AdminAreaBoundaryCollection = {
@@ -155,6 +157,35 @@ function filterOpenReviewTasks(tasks: AddressReviewTask[], query: string) {
   );
 }
 
+function filterPilotBoundaries(boundaries: AdminAreaBoundaryCollection, pilot: PilotArea | null): AdminAreaBoundaryCollection {
+  if (!pilot) {
+    return emptyBoundaries;
+  }
+
+  return {
+    type: 'FeatureCollection',
+    features: boundaries.features.filter((feature) => {
+      const id = feature.properties?.id == null ? '' : String(feature.properties.id);
+      const code = feature.properties?.code == null ? '' : String(feature.properties.code);
+      return id === pilot.adminAreaId || code === pilot.adminArea?.code;
+    }),
+  };
+}
+
+function filterPilotRecords<T extends { adminAreaId?: string | null; adminArea?: AdminArea | null }>(records: T[], pilot: PilotArea | null) {
+  if (!pilot) {
+    return [];
+  }
+  return records.filter((record) => record.adminAreaId === pilot.adminAreaId || record.adminArea?.id === pilot.adminAreaId || record.adminArea?.code === pilot.adminArea?.code);
+}
+
+function filterPilotChecks(checks: AddressQualityCheck[], pilot: PilotArea | null) {
+  if (!pilot) {
+    return [];
+  }
+  return checks.filter((check) => check.adminAreaId === pilot.adminAreaId || check.address?.adminAreaId === pilot.adminAreaId);
+}
+
 export function MapPageClient() {
   const [data, setData] = useState<MapLayers>({
     adminAreas: [],
@@ -165,11 +196,14 @@ export function MapPageClient() {
     postcodeCandidates: [],
     addressQualityChecks: [],
     addressReviewTasks: [],
+    officialDataConflicts: [],
+    pilotAreas: [],
   });
   const [layers, setLayers] = useState(initialLayers);
   const [selectedCoordinates, setSelectedCoordinates] = useState<Coordinates | null>(null);
   const [search, setSearch] = useState('');
   const [candidateStatusFilter, setCandidateStatusFilter] = useState('');
+  const [pilotFilter, setPilotFilter] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [copyMessage, setCopyMessage] = useState('');
@@ -199,6 +233,8 @@ export function MapPageClient() {
     };
   }, []);
 
+  const selectedPilot = useMemo(() => data.pilotAreas.find((pilot) => pilot.id === pilotFilter) ?? null, [data.pilotAreas, pilotFilter]);
+
   const filteredData = useMemo(
     () => ({
       adminAreas: filterAdminAreas(data.adminAreas, search),
@@ -210,8 +246,14 @@ export function MapPageClient() {
       failedQualityChecks: filterQualityChecks(data.addressQualityChecks, search, 'FAILED'),
       warningQualityChecks: filterQualityChecks(data.addressQualityChecks, search, 'WARNING'),
       openReviewTasks: filterOpenReviewTasks(data.addressReviewTasks, search),
+      pilotBoundaries: filterPilotBoundaries(data.adminAreaBoundaries, selectedPilot),
+      pilotRoads: filterPilotRecords(data.roads, selectedPilot),
+      pilotPostcodes: filterPilotRecords(data.postcodes, selectedPilot),
+      pilotAddresses: filterPilotRecords(data.addresses.filter((address) => address.status === 'ACTIVE'), selectedPilot),
+      pilotIssues: filterPilotChecks(data.addressQualityChecks, selectedPilot),
+      pilotConflicts: data.officialDataConflicts.filter((conflict) => conflict.status === 'OPEN'),
     }),
-    [data, search, candidateStatusFilter],
+    [data, search, candidateStatusFilter, selectedPilot],
   );
 
   const coordinateCounts = useMemo(
@@ -229,6 +271,7 @@ export function MapPageClient() {
       visibleOpenReviewTasks: filteredData.openReviewTasks.filter((task) => hasCoordinates(task.address?.latitude, task.address?.longitude)).length,
       visibleBoundaries: filteredData.adminAreaBoundaries.features.length,
       visibleRoads: filteredData.roads.filter((road) => road.geometry || road.geom).length,
+      visiblePilotRoads: filteredData.pilotRoads.filter((road) => road.geometry || road.geom).length,
     }),
     [filteredData],
   );
@@ -290,7 +333,8 @@ export function MapPageClient() {
         data.addresses.length +
         data.postcodeCandidates.length +
         data.addressQualityChecks.length +
-        data.addressReviewTasks.length ===
+        data.addressReviewTasks.length +
+        data.pilotAreas.length ===
         0 ? (
         <EmptyState title="No map data" message="Create admin areas, roads, postcodes, addresses, or candidates to see records on the map." />
       ) : null}
@@ -382,7 +426,35 @@ export function MapPageClient() {
                 />{' '}
                 Open review tasks
               </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={layers.pilotAreaLayer}
+                  onChange={(event) => setLayers({ ...layers, pilotAreaLayer: event.target.checked })}
+                />{' '}
+                Pilot area layer
+              </label>
             </div>
+
+            <label className="field" htmlFor="pilot-area-filter">
+              <span>Pilot area</span>
+              <select
+                id="pilot-area-filter"
+                className="input"
+                value={pilotFilter}
+                onChange={(event) => {
+                  setPilotFilter(event.target.value);
+                  setLayers({ ...layers, pilotAreaLayer: Boolean(event.target.value) });
+                }}
+              >
+                <option value="">No pilot selected</option>
+                {data.pilotAreas.map((pilot) => (
+                  <option key={pilot.id} value={pilot.id}>
+                    {pilot.pilotKey} - {pilot.name}
+                  </option>
+                ))}
+              </select>
+            </label>
 
             <label className="field" htmlFor="candidate-status-filter">
               <span>Candidate status</span>
@@ -414,6 +486,11 @@ export function MapPageClient() {
               Quality overlays: {layers.failedQualityAddresses ? coordinateCounts.visibleFailedQualityChecks : 0} failed,{' '}
               {layers.warningQualityAddresses ? coordinateCounts.visibleWarningQualityChecks : 0} warnings,{' '}
               {layers.openReviewTasks ? coordinateCounts.visibleOpenReviewTasks : 0} open review tasks.
+            </p>
+            <p className="muted">
+              Pilot overlay: {selectedPilot ? selectedPilot.name : 'none'}; {layers.pilotAreaLayer ? coordinateCounts.visiblePilotRoads : 0} pilot road geometries,{' '}
+              {layers.pilotAreaLayer ? filteredData.pilotPostcodes.length : 0} pilot postcodes, {layers.pilotAreaLayer ? filteredData.pilotAddresses.length : 0} active addresses,{' '}
+              {layers.pilotAreaLayer ? filteredData.pilotIssues.length : 0} issues, {layers.pilotAreaLayer ? filteredData.pilotConflicts.length : 0} open conflicts.
             </p>
             <p className="muted">
               Without coordinates: {coordinateCounts.adminAreasWithoutCoordinates} admin areas,{' '}
@@ -453,6 +530,12 @@ export function MapPageClient() {
               failedQualityChecks={filteredData.failedQualityChecks}
               warningQualityChecks={filteredData.warningQualityChecks}
               openReviewTasks={filteredData.openReviewTasks}
+              pilotAreaBoundaries={filteredData.pilotBoundaries}
+              pilotRoads={filteredData.pilotRoads}
+              pilotPostcodes={filteredData.pilotPostcodes}
+              pilotAddresses={filteredData.pilotAddresses}
+              pilotIssues={filteredData.pilotIssues}
+              pilotConflicts={filteredData.pilotConflicts}
               layers={layers}
               onMapClick={(coordinates) => {
                 setCopyMessage('');

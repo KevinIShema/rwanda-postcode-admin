@@ -12,6 +12,7 @@ import type {
   AdminAreaBoundaryCollection,
   AdminAreaBoundaryFeature,
   GeoJsonGeometry,
+  OfficialDataConflict,
   Postcode,
   PostcodeCandidate,
   Road,
@@ -27,6 +28,7 @@ type LayerVisibility = {
   failedQualityAddresses: boolean;
   warningQualityAddresses: boolean;
   openReviewTasks: boolean;
+  pilotAreaLayer: boolean;
 };
 
 type Coordinates = {
@@ -44,6 +46,12 @@ type MapCanvasProps = {
   failedQualityChecks: AddressQualityCheck[];
   warningQualityChecks: AddressQualityCheck[];
   openReviewTasks: AddressReviewTask[];
+  pilotAreaBoundaries: AdminAreaBoundaryCollection;
+  pilotRoads: Road[];
+  pilotPostcodes: Postcode[];
+  pilotAddresses: Address[];
+  pilotIssues: AddressQualityCheck[];
+  pilotConflicts: OfficialDataConflict[];
   layers: LayerVisibility;
   onMapClick: (coordinates: Coordinates) => void;
 };
@@ -314,6 +322,12 @@ export function MapCanvas({
   failedQualityChecks,
   warningQualityChecks,
   openReviewTasks,
+  pilotAreaBoundaries,
+  pilotRoads,
+  pilotPostcodes,
+  pilotAddresses,
+  pilotIssues,
+  pilotConflicts,
   layers,
   onMapClick,
 }: MapCanvasProps) {
@@ -346,6 +360,26 @@ export function MapCanvas({
   const reviewTaskMarkers = useMemo(
     () => openReviewTasks.filter((task) => hasNumber(task.address?.latitude) && hasNumber(task.address?.longitude)),
     [openReviewTasks],
+  );
+  const pilotRoadFeatures = useMemo(
+    () =>
+      pilotRoads.reduce<Array<{ road: Road; feature: AdminAreaBoundaryFeature }>>((entries, road) => {
+        const feature = getRoadFeature(road);
+        return feature ? [...entries, { road, feature }] : entries;
+      }, []),
+    [pilotRoads],
+  );
+  const pilotPostcodeMarkers = useMemo(
+    () => pilotPostcodes.filter((postcode) => hasNumber(postcode.centroidLat) && hasNumber(postcode.centroidLng)),
+    [pilotPostcodes],
+  );
+  const pilotAddressMarkers = useMemo(
+    () => pilotAddresses.filter((address) => hasNumber(address.latitude) && hasNumber(address.longitude)),
+    [pilotAddresses],
+  );
+  const pilotIssueMarkers = useMemo(
+    () => pilotIssues.filter((check) => hasNumber(check.latitude ?? check.address?.latitude) && hasNumber(check.longitude ?? check.address?.longitude)),
+    [pilotIssues],
   );
   const roadFeatures = useMemo(
     () =>
@@ -394,6 +428,44 @@ export function MapCanvas({
                 color: '#0f766e',
                 opacity: 0.9,
                 weight: 3,
+              }}
+            >
+              <Popup>
+                <RoadPopup road={road} />
+              </Popup>
+            </GeoJSON>
+          ))
+        : null}
+
+      {layers.pilotAreaLayer
+        ? pilotAreaBoundaries.features.map((feature, index) => (
+            <GeoJSON
+              key={`pilot-boundary-${getBoundaryKey(feature, index)}`}
+              data={feature}
+              style={{
+                color: '#be123c',
+                fillColor: '#fb7185',
+                fillOpacity: 0.22,
+                opacity: 1,
+                weight: 3,
+              }}
+            >
+              <Popup>
+                <AdminAreaBoundaryPopup feature={feature} />
+              </Popup>
+            </GeoJSON>
+          ))
+        : null}
+
+      {layers.pilotAreaLayer
+        ? pilotRoadFeatures.map(({ road, feature }) => (
+            <GeoJSON
+              key={`pilot-road-${road.id}`}
+              data={feature}
+              style={{
+                color: '#be123c',
+                opacity: 0.95,
+                weight: 4,
               }}
             >
               <Popup>
@@ -496,6 +568,49 @@ export function MapCanvas({
             </Marker>
           ))
         : null}
+
+      {layers.pilotAreaLayer
+        ? pilotPostcodeMarkers.map((postcode) => (
+            <Marker
+              key={`pilot-postcode-${postcode.id}`}
+              position={[postcode.centroidLat as number, postcode.centroidLng as number]}
+              icon={markerIcons.postcode}
+            >
+              <Popup>
+                <PostcodePopup postcode={postcode} />
+              </Popup>
+            </Marker>
+          ))
+        : null}
+
+      {layers.pilotAreaLayer
+        ? pilotAddressMarkers.map((address) => (
+            <Marker
+              key={`pilot-address-${address.id}`}
+              position={[address.latitude as number, address.longitude as number]}
+              icon={markerIcons.address}
+            >
+              <Popup>
+                <AddressPopup address={address} />
+              </Popup>
+            </Marker>
+          ))
+        : null}
+
+      {layers.pilotAreaLayer
+        ? pilotIssueMarkers.map((check) => (
+            <Marker
+              key={`pilot-issue-${check.id}`}
+              position={[(check.latitude ?? check.address?.latitude) as number, (check.longitude ?? check.address?.longitude) as number]}
+              icon={check.status === 'FAILED' ? markerIcons['quality-failed'] : markerIcons['quality-warning']}
+            >
+              <Popup>
+                <AddressQualityPopup check={check} />
+              </Popup>
+            </Marker>
+          ))
+        : null}
+
     </MapContainer>
   );
 }

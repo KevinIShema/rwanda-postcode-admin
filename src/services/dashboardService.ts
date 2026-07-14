@@ -5,6 +5,8 @@ import { getAdminAreas } from './adminAreaService';
 import { getApprovals } from './approvalService';
 import { getCorrections } from './correctionService';
 import { getExistingPostcodeAudits } from './existingPostcodeAuditService';
+import { getOfficialDataConflicts, getOfficialDataImportRuns, getOfficialDataSources } from './officialDataService';
+import { getPilotAreas } from './pilotAreaService';
 import { getPostcodes } from './postcodeService';
 import { getPostcodeCandidates } from './postcodeGenerationService';
 import { getRoads } from './roadService';
@@ -29,10 +31,32 @@ export type DashboardCounts = {
   addressesNeedingReview: number;
   openReviewTasks: number;
   criticalQualityIssues: number;
+  officialDataSources: number;
+  latestImportRuns: number;
+  openOfficialDataConflicts: number;
+  activePilotAreas: number;
+  pilotsNotReady: number;
+  publicPilotActive: number;
 };
 
 export async function getDashboardCounts(): Promise<DashboardCounts> {
-  const [adminAreas, addresses, postcodes, corrections, approvals, users, roads, existingPostcodeAudits, candidates, qualitySummary, reviewTasks] = await Promise.all([
+  const [
+    adminAreas,
+    addresses,
+    postcodes,
+    corrections,
+    approvals,
+    users,
+    roads,
+    existingPostcodeAudits,
+    candidates,
+    qualitySummary,
+    reviewTasks,
+    officialSources,
+    importRuns,
+    officialConflicts,
+    pilotAreas,
+  ] = await Promise.all([
     getAdminAreas(),
     getAddresses(),
     getPostcodes(),
@@ -44,6 +68,10 @@ export async function getDashboardCounts(): Promise<DashboardCounts> {
     getPostcodeCandidates(),
     getAddressQualitySummary(),
     getAddressReviewTasks(),
+    getOfficialDataSources(),
+    getOfficialDataImportRuns(),
+    getOfficialDataConflicts(),
+    getPilotAreas(),
   ]);
 
   const openStatuses = new Set(['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'CORRECTION_REQUESTED']);
@@ -67,5 +95,11 @@ export async function getDashboardCounts(): Promise<DashboardCounts> {
     addressesNeedingReview: addresses.filter((address) => address.status === 'UNDER_REVIEW' || address.reviewStatus === 'OPEN' || address.reviewStatus === 'IN_PROGRESS').length,
     openReviewTasks: reviewTasks.filter((task) => openStatuses.has(task.status ?? '')).length || qualitySummary.openReviewTasks,
     criticalQualityIssues: qualitySummary.criticalIssues,
+    officialDataSources: officialSources.length,
+    latestImportRuns: importRuns.slice(0, 10).length,
+    openOfficialDataConflicts: officialConflicts.filter((conflict) => conflict.status === 'OPEN').length,
+    activePilotAreas: pilotAreas.filter((pilot) => pilot.status === 'PUBLIC_PILOT_ACTIVE').length,
+    pilotsNotReady: pilotAreas.filter((pilot) => ['PLANNED', 'DATA_PREPARATION', 'UNDER_REVIEW', 'PAUSED'].includes(pilot.status ?? '')).length,
+    publicPilotActive: pilotAreas.filter((pilot) => pilot.status === 'PUBLIC_PILOT_ACTIVE').length,
   };
 }

@@ -57,12 +57,18 @@ button, input, select { font: inherit; }
 .status-open, .status-assigned, .status-in-progress, .status-normal { background: #dbeafe; color: #1d4ed8; }
 .status-critical { background: #fee2e2; color: #991b1b; }
 .status-low, .status-closed, .status-skipped, .status-unknown { background: #e5e7eb; color: #374151; }
+.status-running, .status-public-pilot-active, .status-ready-for-public-pilot, .status-completed { background: #dcfce7; color: #166534; }
+.status-completed-with-warnings, .status-reviewed, .status-data-preparation, .status-planned, .status-paused { background: #fef3c7; color: #92400e; }
+.status-ignored, .status-resolved { background: #e5e7eb; color: #374151; }
 .metric { display: block; font-size: 34px; line-height: 1; font-weight: 800; margin: 10px 0; }
 .modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 18px; background: rgba(17, 24, 39, .48); }
 .modal { width: min(760px, 100%); max-height: calc(100vh - 36px); overflow-y: auto; background: white; border-radius: 8px; border: 1px solid #e5e7eb; padding: 20px; box-shadow: 0 20px 50px rgba(0,0,0,.22); }
 .modal-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 18px; }
 .modal-header h2 { margin-bottom: 0; }
 .readonly-note { margin-top: 14px; color: #6b7280; font-size: 14px; }
+.detail-grid { display: grid; gap: 8px; margin-bottom: 14px; }
+.detail-grid p { margin: 0; }
+.json-panel { max-height: 360px; overflow: auto; padding: 14px; border-radius: 8px; background: #111827; color: #e5e7eb; font-size: 13px; white-space: pre-wrap; }
 .map-layout { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 16px; align-items: stretch; }
 .map-panel { display: flex; flex-direction: column; gap: 16px; }
 .map-controls { display: grid; gap: 10px; color: #374151; }

@@ -302,3 +302,120 @@ export type ImportJob = {
   createdAt?: string;
   updatedAt?: string;
 };
+
+export type OfficialDataSourceType = 'OFFICIAL_GOVERNMENT' | 'GOVERNMENT_HOSTED' | 'PUBLIC_DATASET' | 'DEVELOPMENT_SAMPLE' | 'FIELD_SURVEY' | string;
+export type OfficialDatasetType = 'ADMIN_BOUNDARIES' | 'ROADS' | 'POSTCODES' | 'ADDRESSES' | 'BUILDINGS' | 'PARCELS' | string;
+export type OfficialDataImportStatus = 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'COMPLETED_WITH_WARNINGS' | string;
+export type OfficialDataConflictStatus = 'OPEN' | 'REVIEWED' | 'RESOLVED' | 'IGNORED' | string;
+export type PilotAreaStatus =
+  | 'PLANNED'
+  | 'DATA_PREPARATION'
+  | 'UNDER_REVIEW'
+  | 'READY_FOR_PUBLIC_PILOT'
+  | 'PUBLIC_PILOT_ACTIVE'
+  | 'PAUSED'
+  | 'COMPLETED'
+  | string;
+export type PilotReadinessStatus = 'READY_FOR_ADMIN_REVIEW' | 'READY_FOR_PUBLIC_PILOT' | 'NOT_READY' | string;
+export type PilotReadinessCheckStatus = 'PASSED' | 'WARNING' | 'FAILED' | 'SKIPPED' | string;
+
+export type OfficialDataSource = {
+  id: string;
+  sourceKey: string;
+  name: string;
+  sourceType: OfficialDataSourceType;
+  datasetType: OfficialDatasetType;
+  url?: string | null;
+  license?: string | null;
+  officialStatus: SourceOfficialStatus;
+  notes?: string | null;
+  lastDownloadedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type OfficialDataImportRun = {
+  id: string;
+  sourceId: string;
+  source?: OfficialDataSource | null;
+  status: OfficialDataImportStatus;
+  recordsSeen?: number | null;
+  recordsInserted?: number | null;
+  recordsUpdated?: number | null;
+  recordsSkipped?: number | null;
+  recordsConflicting?: number | null;
+  reportPath?: string | null;
+  logJson?: unknown;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type OfficialDataConflict = {
+  id: string;
+  importRunId: string;
+  importRun?: OfficialDataImportRun | null;
+  datasetType: OfficialDatasetType;
+  recordCode?: string | null;
+  recordName?: string | null;
+  conflictType: string;
+  severity: string;
+  message: string;
+  details?: unknown;
+  status: OfficialDataConflictStatus;
+  resolvedByUser?: User | null;
+  resolvedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type PilotReadinessCheck = {
+  id?: string;
+  pilotAreaId?: string;
+  checkType: string;
+  status: PilotReadinessCheckStatus;
+  severity: number;
+  message: string;
+  details?: unknown;
+  createdAt?: string;
+};
+
+export type PilotReadinessSummary = {
+  status: PilotReadinessStatus;
+  blockingIssues: PilotReadinessCheck[];
+  warnings: PilotReadinessCheck[];
+  counts: Record<string, number | boolean | string | null | undefined>;
+  checks: PilotReadinessCheck[];
+};
+
+export type PilotDatasetSnapshot = {
+  id: string;
+  pilotAreaId: string;
+  snapshotKey: string;
+  adminAreaCount?: number;
+  roadCount?: number;
+  postcodeCount?: number;
+  addressCount?: number;
+  qualityIssueCount?: number;
+  reportPath?: string | null;
+  metadataJson?: unknown;
+  createdAt?: string;
+};
+
+export type PilotArea = {
+  id: string;
+  pilotKey: string;
+  name: string;
+  description?: string | null;
+  adminAreaId: string;
+  adminArea?: AdminArea | null;
+  status: PilotAreaStatus;
+  startDate?: string | null;
+  endDate?: string | null;
+  allowTestData?: boolean | null;
+  readinessChecks?: PilotReadinessCheck[];
+  snapshots?: PilotDatasetSnapshot[];
+  createdAt?: string;
+  updatedAt?: string;
+};
