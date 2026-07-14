@@ -4,7 +4,18 @@ import { useEffect, useMemo } from 'react';
 import L from 'leaflet';
 import type { DivIcon } from 'leaflet';
 import { GeoJSON, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
-import type { Address, AdminArea, AdminAreaBoundaryCollection, AdminAreaBoundaryFeature, GeoJsonGeometry, Postcode, PostcodeCandidate, Road } from '@/types';
+import type {
+  Address,
+  AddressQualityCheck,
+  AddressReviewTask,
+  AdminArea,
+  AdminAreaBoundaryCollection,
+  AdminAreaBoundaryFeature,
+  GeoJsonGeometry,
+  Postcode,
+  PostcodeCandidate,
+  Road,
+} from '@/types';
 
 type LayerVisibility = {
   adminBoundaryPolygons: boolean;
@@ -13,6 +24,9 @@ type LayerVisibility = {
   postcodes: boolean;
   addresses: boolean;
   postcodeCandidates: boolean;
+  failedQualityAddresses: boolean;
+  warningQualityAddresses: boolean;
+  openReviewTasks: boolean;
 };
 
 type Coordinates = {
@@ -27,11 +41,14 @@ type MapCanvasProps = {
   postcodes: Postcode[];
   addresses: Address[];
   postcodeCandidates: PostcodeCandidate[];
+  failedQualityChecks: AddressQualityCheck[];
+  warningQualityChecks: AddressQualityCheck[];
+  openReviewTasks: AddressReviewTask[];
   layers: LayerVisibility;
   onMapClick: (coordinates: Coordinates) => void;
 };
 
-type MarkerKind = 'admin-area' | 'postcode' | 'address' | 'candidate';
+type MarkerKind = 'admin-area' | 'postcode' | 'address' | 'candidate' | 'quality-failed' | 'quality-warning' | 'review-task';
 
 const markerIcons: Record<MarkerKind, DivIcon> = {
   'admin-area': L.divIcon({
@@ -61,6 +78,27 @@ const markerIcons: Record<MarkerKind, DivIcon> = {
     iconSize: [32, 32],
     iconAnchor: [16, 16],
     popupAnchor: [0, -16],
+  }),
+  'quality-failed': L.divIcon({
+    className: 'map-marker map-marker-quality-failed',
+    html: '<span>F</span>',
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
+    popupAnchor: [0, -17],
+  }),
+  'quality-warning': L.divIcon({
+    className: 'map-marker map-marker-quality-warning',
+    html: '<span>W</span>',
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
+    popupAnchor: [0, -17],
+  }),
+  'review-task': L.divIcon({
+    className: 'map-marker map-marker-review-task',
+    html: '<span>R</span>',
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
+    popupAnchor: [0, -17],
   }),
 };
 
@@ -211,6 +249,32 @@ function AddressPopup({ address }: { address: Address }) {
   );
 }
 
+function AddressQualityPopup({ check }: { check: AddressQualityCheck }) {
+  return (
+    <div className="map-popup">
+      <h3>{check.addressUid ?? check.address?.addressUid ?? 'Address issue'}</h3>
+      <PopupRow label="Check" value={check.checkType} />
+      <PopupRow label="Status" value={check.status} />
+      <PopupRow label="Severity" value={check.severity} />
+      <PopupRow label="Message" value={check.message} />
+      <PopupRow label="Postcode" value={check.postcode?.code ?? check.address?.postcode?.code} />
+      <PopupRow label="Admin area" value={check.adminArea?.name ?? check.address?.adminArea?.name} />
+    </div>
+  );
+}
+
+function AddressReviewTaskPopup({ task }: { task: AddressReviewTask }) {
+  return (
+    <div className="map-popup">
+      <h3>{task.addressUid ?? task.address?.addressUid ?? 'Review task'}</h3>
+      <PopupRow label="Priority" value={task.priority} />
+      <PopupRow label="Status" value={task.status} />
+      <PopupRow label="Assigned to" value={task.assignedTo?.fullName ?? task.assignedTo?.name ?? task.assignedTo?.email ?? task.assignedToUser?.fullName ?? task.assignedToUser?.name ?? task.assignedToUser?.email} />
+      <PopupRow label="Notes" value={task.decisionNotes ?? task.notes} />
+    </div>
+  );
+}
+
 function getRoadGeometry(road: Road): GeoJsonGeometry | null {
   const geometry = road.geometry ?? road.geom;
   if (!geometry || typeof geometry !== 'object') {
@@ -240,7 +304,19 @@ function getRoadFeature(road: Road): AdminAreaBoundaryFeature | null {
   };
 }
 
-export function MapCanvas({ adminAreas, adminAreaBoundaries, roads, postcodes, addresses, postcodeCandidates, layers, onMapClick }: MapCanvasProps) {
+export function MapCanvas({
+  adminAreas,
+  adminAreaBoundaries,
+  roads,
+  postcodes,
+  addresses,
+  postcodeCandidates,
+  failedQualityChecks,
+  warningQualityChecks,
+  openReviewTasks,
+  layers,
+  onMapClick,
+}: MapCanvasProps) {
   const tileUrl = process.env.NEXT_PUBLIC_MAP_TILE_URL ?? 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 
   const adminAreaMarkers = useMemo(
@@ -258,6 +334,18 @@ export function MapCanvas({ adminAreas, adminAreaBoundaries, roads, postcodes, a
   const candidateMarkers = useMemo(
     () => postcodeCandidates.filter((candidate) => hasNumber(candidate.centroidLat) && hasNumber(candidate.centroidLng)),
     [postcodeCandidates],
+  );
+  const failedQualityMarkers = useMemo(
+    () => failedQualityChecks.filter((check) => hasNumber(check.latitude ?? check.address?.latitude) && hasNumber(check.longitude ?? check.address?.longitude)),
+    [failedQualityChecks],
+  );
+  const warningQualityMarkers = useMemo(
+    () => warningQualityChecks.filter((check) => hasNumber(check.latitude ?? check.address?.latitude) && hasNumber(check.longitude ?? check.address?.longitude)),
+    [warningQualityChecks],
+  );
+  const reviewTaskMarkers = useMemo(
+    () => openReviewTasks.filter((task) => hasNumber(task.address?.latitude) && hasNumber(task.address?.longitude)),
+    [openReviewTasks],
   );
   const roadFeatures = useMemo(
     () =>
@@ -362,6 +450,48 @@ export function MapCanvas({ adminAreas, adminAreaBoundaries, roads, postcodes, a
             >
               <Popup>
                 <PostcodeCandidatePopup candidate={candidate} />
+              </Popup>
+            </Marker>
+          ))
+        : null}
+
+      {layers.failedQualityAddresses
+        ? failedQualityMarkers.map((check) => (
+            <Marker
+              key={`quality-failed-${check.id}`}
+              position={[(check.latitude ?? check.address?.latitude) as number, (check.longitude ?? check.address?.longitude) as number]}
+              icon={markerIcons['quality-failed']}
+            >
+              <Popup>
+                <AddressQualityPopup check={check} />
+              </Popup>
+            </Marker>
+          ))
+        : null}
+
+      {layers.warningQualityAddresses
+        ? warningQualityMarkers.map((check) => (
+            <Marker
+              key={`quality-warning-${check.id}`}
+              position={[(check.latitude ?? check.address?.latitude) as number, (check.longitude ?? check.address?.longitude) as number]}
+              icon={markerIcons['quality-warning']}
+            >
+              <Popup>
+                <AddressQualityPopup check={check} />
+              </Popup>
+            </Marker>
+          ))
+        : null}
+
+      {layers.openReviewTasks
+        ? reviewTaskMarkers.map((task) => (
+            <Marker
+              key={`review-task-${task.id}`}
+              position={[task.address?.latitude as number, task.address?.longitude as number]}
+              icon={markerIcons['review-task']}
+            >
+              <Popup>
+                <AddressReviewTaskPopup task={task} />
               </Popup>
             </Marker>
           ))

@@ -21,6 +21,10 @@ export async function getAddresses() {
   return normalizeList<Address>(response);
 }
 
+export function getAddress(id: string) {
+  return apiRequest<Address>(`/addresses/${id}`);
+}
+
 export function createAddress(payload: AddressPayload) {
   return apiRequest<Address>('/addresses', {
     method: 'POST',
@@ -38,4 +42,18 @@ export function approveAddress(id: string) {
 
 export function activateAddress(id: string) {
   return apiRequest<Address>(`/addresses/${id}/activate`, { method: 'POST' });
+}
+
+export function rejectAddress(id: string, notes?: string) {
+  return apiRequest<Address>(`/addresses/${id}/reject`, {
+    method: 'POST',
+    body: JSON.stringify(cleanPayload({ notes })),
+  });
+}
+
+export function requestAddressCorrection(id: string, notes?: string) {
+  return apiRequest<Address>(`/addresses/${id}/request-correction`, {
+    method: 'POST',
+    body: JSON.stringify(cleanPayload({ notes })),
+  });
 }

@@ -1,4 +1,6 @@
 import { getAddresses } from './addressService';
+import { getAddressQualitySummary } from './addressQualityService';
+import { getAddressReviewTasks } from './addressReviewTaskService';
 import { getAdminAreas } from './adminAreaService';
 import { getApprovals } from './approvalService';
 import { getCorrections } from './correctionService';
@@ -23,10 +25,14 @@ export type DashboardCounts = {
   conflictingCandidates: number;
   approvedCandidates: number;
   adoptedCandidates: number;
+  addressesWithFailedChecks: number;
+  addressesNeedingReview: number;
+  openReviewTasks: number;
+  criticalQualityIssues: number;
 };
 
 export async function getDashboardCounts(): Promise<DashboardCounts> {
-  const [adminAreas, addresses, postcodes, corrections, approvals, users, roads, existingPostcodeAudits, candidates] = await Promise.all([
+  const [adminAreas, addresses, postcodes, corrections, approvals, users, roads, existingPostcodeAudits, candidates, qualitySummary, reviewTasks] = await Promise.all([
     getAdminAreas(),
     getAddresses(),
     getPostcodes(),
@@ -36,7 +42,11 @@ export async function getDashboardCounts(): Promise<DashboardCounts> {
     getRoads(),
     getExistingPostcodeAudits(),
     getPostcodeCandidates(),
+    getAddressQualitySummary(),
+    getAddressReviewTasks(),
   ]);
+
+  const openStatuses = new Set(['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'CORRECTION_REQUESTED']);
 
   return {
     adminAreas: adminAreas.length,
@@ -53,5 +63,9 @@ export async function getDashboardCounts(): Promise<DashboardCounts> {
     conflictingCandidates: candidates.filter((candidate) => candidate.status === 'CONFLICTING').length,
     approvedCandidates: candidates.filter((candidate) => candidate.status === 'APPROVED').length,
     adoptedCandidates: candidates.filter((candidate) => candidate.status === 'ADOPTED').length,
+    addressesWithFailedChecks: qualitySummary.failedQualityChecks,
+    addressesNeedingReview: addresses.filter((address) => address.status === 'UNDER_REVIEW' || address.reviewStatus === 'OPEN' || address.reviewStatus === 'IN_PROGRESS').length,
+    openReviewTasks: reviewTasks.filter((task) => openStatuses.has(task.status ?? '')).length || qualitySummary.openReviewTasks,
+    criticalQualityIssues: qualitySummary.criticalIssues,
   };
 }

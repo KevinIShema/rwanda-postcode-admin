@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useState } from 'react';
 import { EmptyState, ErrorState, LoadingState, PrimaryButton } from '@/components/ui';
 import { getMapLayers, type MapLayers } from '@/services/mapService';
-import type { Address, AdminArea, AdminAreaBoundaryCollection, Postcode, PostcodeCandidate, Road } from '@/types';
+import type { Address, AddressQualityCheck, AddressReviewTask, AdminArea, AdminAreaBoundaryCollection, Postcode, PostcodeCandidate, Road } from '@/types';
 
 const DynamicMapCanvas = dynamic(() => import('./MapCanvas').then((module) => module.MapCanvas), {
   ssr: false,
@@ -18,6 +18,9 @@ type LayerVisibility = {
   postcodes: boolean;
   addresses: boolean;
   postcodeCandidates: boolean;
+  failedQualityAddresses: boolean;
+  warningQualityAddresses: boolean;
+  openReviewTasks: boolean;
 };
 
 type Coordinates = {
@@ -32,6 +35,9 @@ const initialLayers: LayerVisibility = {
   postcodes: true,
   addresses: true,
   postcodeCandidates: false,
+  failedQualityAddresses: false,
+  warningQualityAddresses: false,
+  openReviewTasks: false,
 };
 
 const emptyBoundaries: AdminAreaBoundaryCollection = {
@@ -110,6 +116,45 @@ function filterPostcodeCandidates(candidates: PostcodeCandidate[], query: string
   );
 }
 
+function filterQualityChecks(checks: AddressQualityCheck[], query: string, status: 'FAILED' | 'WARNING') {
+  return checks.filter(
+    (check) =>
+      check.status === status &&
+      matchesSearch(
+        [
+          check.addressUid,
+          check.address?.addressUid,
+          check.checkType,
+          check.message,
+          check.address?.adminArea?.name,
+          check.address?.postcode?.code,
+        ],
+        query,
+      ),
+  );
+}
+
+function filterOpenReviewTasks(tasks: AddressReviewTask[], query: string) {
+  const openStatuses = new Set(['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'CORRECTION_REQUESTED']);
+  return tasks.filter(
+    (task) =>
+      openStatuses.has(task.status ?? '') &&
+      matchesSearch(
+        [
+          task.addressUid,
+          task.address?.addressUid,
+          task.priority,
+          task.status,
+          task.assignedTo?.fullName,
+          task.assignedTo?.email,
+          task.assignedToUser?.fullName,
+          task.assignedToUser?.email,
+        ],
+        query,
+      ),
+  );
+}
+
 export function MapPageClient() {
   const [data, setData] = useState<MapLayers>({
     adminAreas: [],
@@ -118,6 +163,8 @@ export function MapPageClient() {
     postcodes: [],
     addresses: [],
     postcodeCandidates: [],
+    addressQualityChecks: [],
+    addressReviewTasks: [],
   });
   const [layers, setLayers] = useState(initialLayers);
   const [selectedCoordinates, setSelectedCoordinates] = useState<Coordinates | null>(null);
@@ -160,6 +207,9 @@ export function MapPageClient() {
       postcodes: filterPostcodes(data.postcodes, search),
       addresses: filterAddresses(data.addresses, search),
       postcodeCandidates: filterPostcodeCandidates(data.postcodeCandidates, search, candidateStatusFilter),
+      failedQualityChecks: filterQualityChecks(data.addressQualityChecks, search, 'FAILED'),
+      warningQualityChecks: filterQualityChecks(data.addressQualityChecks, search, 'WARNING'),
+      openReviewTasks: filterOpenReviewTasks(data.addressReviewTasks, search),
     }),
     [data, search, candidateStatusFilter],
   );
@@ -174,6 +224,9 @@ export function MapPageClient() {
       visiblePostcodes: filteredData.postcodes.filter((postcode) => hasCoordinates(postcode.centroidLat, postcode.centroidLng)).length,
       visibleAddresses: filteredData.addresses.filter((address) => hasCoordinates(address.latitude, address.longitude)).length,
       visibleCandidates: filteredData.postcodeCandidates.filter((candidate) => hasCoordinates(candidate.centroidLat, candidate.centroidLng)).length,
+      visibleFailedQualityChecks: filteredData.failedQualityChecks.filter((check) => hasCoordinates(check.latitude ?? check.address?.latitude, check.longitude ?? check.address?.longitude)).length,
+      visibleWarningQualityChecks: filteredData.warningQualityChecks.filter((check) => hasCoordinates(check.latitude ?? check.address?.latitude, check.longitude ?? check.address?.longitude)).length,
+      visibleOpenReviewTasks: filteredData.openReviewTasks.filter((task) => hasCoordinates(task.address?.latitude, task.address?.longitude)).length,
       visibleBoundaries: filteredData.adminAreaBoundaries.features.length,
       visibleRoads: filteredData.roads.filter((road) => road.geometry || road.geom).length,
     }),
@@ -184,7 +237,10 @@ export function MapPageClient() {
     (layers.adminAreaMarkers ? coordinateCounts.visibleAdminAreas : 0) +
     (layers.postcodes ? coordinateCounts.visiblePostcodes : 0) +
     (layers.addresses ? coordinateCounts.visibleAddresses : 0) +
-    (layers.postcodeCandidates ? coordinateCounts.visibleCandidates : 0);
+    (layers.postcodeCandidates ? coordinateCounts.visibleCandidates : 0) +
+    (layers.failedQualityAddresses ? coordinateCounts.visibleFailedQualityChecks : 0) +
+    (layers.warningQualityAddresses ? coordinateCounts.visibleWarningQualityChecks : 0) +
+    (layers.openReviewTasks ? coordinateCounts.visibleOpenReviewTasks : 0);
 
   async function copyCoordinates() {
     if (!selectedCoordinates) {
@@ -232,7 +288,9 @@ export function MapPageClient() {
         data.roads.length +
         data.postcodes.length +
         data.addresses.length +
-        data.postcodeCandidates.length ===
+        data.postcodeCandidates.length +
+        data.addressQualityChecks.length +
+        data.addressReviewTasks.length ===
         0 ? (
         <EmptyState title="No map data" message="Create admin areas, roads, postcodes, addresses, or candidates to see records on the map." />
       ) : null}
@@ -300,6 +358,30 @@ export function MapPageClient() {
                 />{' '}
                 Postcode Candidates
               </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={layers.failedQualityAddresses}
+                  onChange={(event) => setLayers({ ...layers, failedQualityAddresses: event.target.checked })}
+                />{' '}
+                Addresses with failed checks
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={layers.warningQualityAddresses}
+                  onChange={(event) => setLayers({ ...layers, warningQualityAddresses: event.target.checked })}
+                />{' '}
+                Addresses with warnings
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={layers.openReviewTasks}
+                  onChange={(event) => setLayers({ ...layers, openReviewTasks: event.target.checked })}
+                />{' '}
+                Open review tasks
+              </label>
             </div>
 
             <label className="field" htmlFor="candidate-status-filter">
@@ -328,6 +410,11 @@ export function MapPageClient() {
               {layers.adminBoundaryPolygons ? coordinateCounts.visibleBoundaries : 0} admin boundary polygons visible.
             </p>
             <p className="muted">{layers.roads ? coordinateCounts.visibleRoads : 0} road geometries visible.</p>
+            <p className="muted">
+              Quality overlays: {layers.failedQualityAddresses ? coordinateCounts.visibleFailedQualityChecks : 0} failed,{' '}
+              {layers.warningQualityAddresses ? coordinateCounts.visibleWarningQualityChecks : 0} warnings,{' '}
+              {layers.openReviewTasks ? coordinateCounts.visibleOpenReviewTasks : 0} open review tasks.
+            </p>
             <p className="muted">
               Without coordinates: {coordinateCounts.adminAreasWithoutCoordinates} admin areas,{' '}
               {coordinateCounts.postcodesWithoutCoordinates} postcodes, {coordinateCounts.addressesWithoutCoordinates} addresses,{' '}
@@ -363,6 +450,9 @@ export function MapPageClient() {
               postcodes={filteredData.postcodes}
               addresses={filteredData.addresses}
               postcodeCandidates={filteredData.postcodeCandidates}
+              failedQualityChecks={filteredData.failedQualityChecks}
+              warningQualityChecks={filteredData.warningQualityChecks}
+              openReviewTasks={filteredData.openReviewTasks}
               layers={layers}
               onMapClick={(coordinates) => {
                 setCopyMessage('');

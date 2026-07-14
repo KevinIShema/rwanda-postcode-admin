@@ -14,6 +14,7 @@ import {
   type DataTableColumn,
 } from '@/components/ui';
 import { displayValue, optionalNumber } from '@/lib/display';
+import { formatDate } from '@/lib/display';
 import {
   activateAddress,
   approveAddress,
@@ -96,7 +97,11 @@ export default function AddressesPage() {
     [adminAreas],
   );
 
-  async function runAction(id: string, label: string, action: (addressId: string) => Promise<Address>) {
+  async function runAction(id: string, label: string, action: (addressId: string) => Promise<Address>, confirmMessage?: string) {
+    if (confirmMessage && !window.confirm(confirmMessage)) {
+      return;
+    }
+
     setActionId(`${label}-${id}`);
     setError('');
     setMessage('');
@@ -118,6 +123,10 @@ export default function AddressesPage() {
     { key: 'landmark', header: 'Landmark', render: (address) => displayValue(address.landmark) },
     { key: 'postcode', header: 'Postcode', render: (address) => displayValue(address.postcode?.code) },
     { key: 'adminArea', header: 'Admin area', render: (address) => displayValue(address.adminArea?.name) },
+    { key: 'qualityStatus', header: 'Quality', render: (address) => <StatusBadge status={address.qualityStatus ?? 'UNKNOWN'} /> },
+    { key: 'reviewStatus', header: 'Review', render: (address) => <StatusBadge status={address.reviewStatus ?? 'UNKNOWN'} /> },
+    { key: 'issueCount', header: 'Issues', render: (address) => displayValue(address.issueCount) },
+    { key: 'lastCheckedAt', header: 'Last checked', render: (address) => formatDate(address.lastCheckedAt) },
     { key: 'latitude', header: 'Latitude', render: (address) => displayValue(address.latitude) },
     { key: 'longitude', header: 'Longitude', render: (address) => displayValue(address.longitude) },
     { key: 'status', header: 'Status', render: (address) => <StatusBadge status={address.status} /> },
@@ -141,7 +150,7 @@ export default function AddressesPage() {
               type="button"
               variant="secondary"
               disabled={actionId === `approved-${address.id}`}
-              onClick={() => runAction(address.id, 'approved', approveAddress)}
+              onClick={() => runAction(address.id, 'approved', approveAddress, 'Approve this address?')}
             >
               Approve
             </PrimaryButton>
@@ -151,11 +160,14 @@ export default function AddressesPage() {
               type="button"
               variant="secondary"
               disabled={actionId === `activated-${address.id}`}
-              onClick={() => runAction(address.id, 'activated', activateAddress)}
+              onClick={() => runAction(address.id, 'activated', activateAddress, 'Activating this address makes it visible to public lookup. Continue?')}
             >
               Activate
             </PrimaryButton>
           ) : null}
+          <a className="button button-secondary" href={`/addresses/${address.id}`}>
+            Detail
+          </a>
           {!['DRAFT', 'UNDER_REVIEW', 'APPROVED'].includes(address.status ?? '') ? <span className="muted">No actions</span> : null}
         </div>
       ),

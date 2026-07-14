@@ -88,11 +88,68 @@ export type Address = {
   latitude?: number | null;
   longitude?: number | null;
   status?: AddressStatus;
+  qualityStatus?: string | null;
+  reviewStatus?: string | null;
+  issueCount?: number | null;
+  lastCheckedAt?: string | null;
   createdAt?: string;
   updatedAt?: string;
   postcode?: Postcode | null;
   adminArea?: AdminArea | null;
   road?: { id: string; name?: string | null; code?: string | null } | null;
+};
+
+export type AddressQualityStatus = 'PASSED' | 'FAILED' | 'WARNING' | 'SKIPPED' | string;
+export type AddressReviewTaskStatus = 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'APPROVED' | 'REJECTED' | 'CORRECTION_REQUESTED' | 'CLOSED' | string;
+export type AddressReviewTaskPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'CRITICAL' | string;
+
+export type AddressQualityCheck = {
+  id: string;
+  addressId?: string | null;
+  addressUid?: string | null;
+  checkType?: string | null;
+  status?: AddressQualityStatus | null;
+  severity?: number | string | null;
+  message?: string | null;
+  details?: unknown;
+  detailsJson?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  adminAreaId?: string | null;
+  postcodeId?: string | null;
+  roadId?: string | null;
+  createdAt?: string;
+  address?: Address | null;
+  adminArea?: AdminArea | null;
+  postcode?: Postcode | null;
+  road?: Road | null;
+};
+
+export type AddressQualitySummary = {
+  totalAddresses: number;
+  activeAddresses: number;
+  underReview: number;
+  failedQualityChecks: number;
+  warnings: number;
+  openReviewTasks: number;
+  criticalIssues: number;
+};
+
+export type AddressReviewTask = {
+  id: string;
+  addressId?: string | null;
+  addressUid?: string | null;
+  priority?: AddressReviewTaskPriority | null;
+  status?: AddressReviewTaskStatus | null;
+  assignedToId?: string | null;
+  assignedToUserId?: string | null;
+  assignedTo?: User | null;
+  assignedToUser?: User | null;
+  notes?: string | null;
+  decisionNotes?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+  address?: Address | null;
 };
 
 export type Road = {

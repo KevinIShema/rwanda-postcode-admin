@@ -3,6 +3,8 @@ const links = [
   ['Map', '/map'],
   ['Admin Areas', '/admin-areas'],
   ['Addresses', '/addresses'],
+  ['Address Quality', '/address-quality'],
+  ['Address Review Tasks', '/address-review-tasks'],
   ['Postcodes', '/postcodes'],
   ['Roads', '/roads'],
   ['Existing Postcode Audit', '/existing-postcode-audits'],
