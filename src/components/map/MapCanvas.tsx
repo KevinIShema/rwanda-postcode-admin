@@ -15,7 +15,10 @@ import type {
   OfficialDataConflict,
   Postcode,
   PostcodeCandidate,
+  PublicPlace,
   Road,
+  RuralCluster,
+  SpecialPostcodeRequest,
 } from '@/types';
 
 type LayerVisibility = {
@@ -29,6 +32,9 @@ type LayerVisibility = {
   warningQualityAddresses: boolean;
   openReviewTasks: boolean;
   pilotAreaLayer: boolean;
+  publicPlaces: boolean;
+  ruralClusters: boolean;
+  specialPostcodeRequestPlaces: boolean;
 };
 
 type Coordinates = {
@@ -43,6 +49,9 @@ type MapCanvasProps = {
   postcodes: Postcode[];
   addresses: Address[];
   postcodeCandidates: PostcodeCandidate[];
+  publicPlaces: PublicPlace[];
+  ruralClusters: RuralCluster[];
+  specialPostcodeRequests: SpecialPostcodeRequest[];
   failedQualityChecks: AddressQualityCheck[];
   warningQualityChecks: AddressQualityCheck[];
   openReviewTasks: AddressReviewTask[];
@@ -56,7 +65,7 @@ type MapCanvasProps = {
   onMapClick: (coordinates: Coordinates) => void;
 };
 
-type MarkerKind = 'admin-area' | 'postcode' | 'address' | 'candidate' | 'quality-failed' | 'quality-warning' | 'review-task';
+type MarkerKind = 'admin-area' | 'postcode' | 'address' | 'candidate' | 'quality-failed' | 'quality-warning' | 'review-task' | 'public-place' | 'rural-cluster' | 'special-request';
 
 const markerIcons: Record<MarkerKind, DivIcon> = {
   'admin-area': L.divIcon({
@@ -104,6 +113,27 @@ const markerIcons: Record<MarkerKind, DivIcon> = {
   'review-task': L.divIcon({
     className: 'map-marker map-marker-review-task',
     html: '<span>R</span>',
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
+    popupAnchor: [0, -17],
+  }),
+  'public-place': L.divIcon({
+    className: 'map-marker map-marker-public-place',
+    html: '<span>PP</span>',
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
+    popupAnchor: [0, -17],
+  }),
+  'rural-cluster': L.divIcon({
+    className: 'map-marker map-marker-rural-cluster',
+    html: '<span>RC</span>',
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
+    popupAnchor: [0, -17],
+  }),
+  'special-request': L.divIcon({
+    className: 'map-marker map-marker-special-request',
+    html: '<span>SR</span>',
     iconSize: [34, 34],
     iconAnchor: [17, 17],
     popupAnchor: [0, -17],
@@ -242,6 +272,50 @@ function PostcodeCandidatePopup({ candidate }: { candidate: PostcodeCandidate })
   );
 }
 
+function PublicPlacePopup({ place }: { place: PublicPlace }) {
+  return (
+    <div className="map-popup">
+      <h3>{place.name}</h3>
+      <PopupRow label="UID" value={place.placeUid} />
+      <PopupRow label="Type" value={place.placeType} />
+      <PopupRow label="Admin area" value={place.adminArea?.name ?? place.adminArea?.code} />
+      <PopupRow label="Postcode" value={place.postcode?.code} />
+      <PopupRow label="Visibility" value={place.visibility} />
+      <PopupRow label="Status" value={place.status} />
+      <PopupRow label="Landmark" value={place.landmark} />
+    </div>
+  );
+}
+
+function RuralClusterPopup({ cluster }: { cluster: RuralCluster }) {
+  return (
+    <div className="map-popup">
+      <h3>{cluster.name}</h3>
+      <PopupRow label="UID" value={cluster.clusterUid} />
+      <PopupRow label="Type" value={cluster.clusterType} />
+      <PopupRow label="Admin area" value={cluster.adminArea?.name ?? cluster.adminArea?.code} />
+      <PopupRow label="Postcode" value={cluster.postcode?.code} />
+      <PopupRow label="Visibility" value={cluster.visibility} />
+      <PopupRow label="Status" value={cluster.status} />
+      <PopupRow label="Notes" value={cluster.notes} />
+    </div>
+  );
+}
+
+function SpecialPostcodeRequestPopup({ request }: { request: SpecialPostcodeRequest }) {
+  return (
+    <div className="map-popup">
+      <h3>{request.publicPlace?.name ?? 'Special postcode request'}</h3>
+      <PopupRow label="Requested code" value={request.requestedCode} />
+      <PopupRow label="Status" value={request.status} />
+      <PopupRow label="Reason" value={request.reason} />
+      <PopupRow label="Place UID" value={request.publicPlace?.placeUid} />
+      <PopupRow label="Place type" value={request.publicPlace?.placeType} />
+      <PopupRow label="Admin area" value={request.publicPlace?.adminArea?.name ?? request.publicPlace?.adminArea?.code} />
+    </div>
+  );
+}
+
 function AddressPopup({ address }: { address: Address }) {
   return (
     <div className="map-popup">
@@ -319,6 +393,9 @@ export function MapCanvas({
   postcodes,
   addresses,
   postcodeCandidates,
+  publicPlaces,
+  ruralClusters,
+  specialPostcodeRequests,
   failedQualityChecks,
   warningQualityChecks,
   openReviewTasks,
@@ -348,6 +425,18 @@ export function MapCanvas({
   const candidateMarkers = useMemo(
     () => postcodeCandidates.filter((candidate) => hasNumber(candidate.centroidLat) && hasNumber(candidate.centroidLng)),
     [postcodeCandidates],
+  );
+  const publicPlaceMarkers = useMemo(
+    () => publicPlaces.filter((place) => hasNumber(place.latitude) && hasNumber(place.longitude)),
+    [publicPlaces],
+  );
+  const ruralClusterMarkers = useMemo(
+    () => ruralClusters.filter((cluster) => hasNumber(cluster.centroidLat) && hasNumber(cluster.centroidLng)),
+    [ruralClusters],
+  );
+  const specialRequestMarkers = useMemo(
+    () => specialPostcodeRequests.filter((request) => hasNumber(request.publicPlace?.latitude) && hasNumber(request.publicPlace?.longitude)),
+    [specialPostcodeRequests],
   );
   const failedQualityMarkers = useMemo(
     () => failedQualityChecks.filter((check) => hasNumber(check.latitude ?? check.address?.latitude) && hasNumber(check.longitude ?? check.address?.longitude)),
@@ -522,6 +611,36 @@ export function MapCanvas({
             >
               <Popup>
                 <PostcodeCandidatePopup candidate={candidate} />
+              </Popup>
+            </Marker>
+          ))
+        : null}
+
+      {layers.publicPlaces
+        ? publicPlaceMarkers.map((place) => (
+            <Marker key={`public-place-${place.id}`} position={[place.latitude as number, place.longitude as number]} icon={markerIcons['public-place']}>
+              <Popup>
+                <PublicPlacePopup place={place} />
+              </Popup>
+            </Marker>
+          ))
+        : null}
+
+      {layers.ruralClusters
+        ? ruralClusterMarkers.map((cluster) => (
+            <Marker key={`rural-cluster-${cluster.id}`} position={[cluster.centroidLat as number, cluster.centroidLng as number]} icon={markerIcons['rural-cluster']}>
+              <Popup>
+                <RuralClusterPopup cluster={cluster} />
+              </Popup>
+            </Marker>
+          ))
+        : null}
+
+      {layers.specialPostcodeRequestPlaces
+        ? specialRequestMarkers.map((request) => (
+            <Marker key={`special-request-${request.id}`} position={[request.publicPlace?.latitude as number, request.publicPlace?.longitude as number]} icon={markerIcons['special-request']}>
+              <Popup>
+                <SpecialPostcodeRequestPopup request={request} />
               </Popup>
             </Marker>
           ))

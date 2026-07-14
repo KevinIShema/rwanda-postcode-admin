@@ -11,6 +11,29 @@ export type SourceOfficialStatus =
   | string;
 
 export type AdminAreaLevel = 'COUNTRY' | 'PROVINCE' | 'CITY' | 'DISTRICT' | 'SECTOR' | 'CELL' | 'VILLAGE' | string;
+export type PublicPlaceType =
+  | 'SCHOOL'
+  | 'HOSPITAL'
+  | 'HEALTH_CENTER'
+  | 'GOVERNMENT_OFFICE'
+  | 'EMBASSY'
+  | 'OFFICIAL_RESIDENCE'
+  | 'MARKET'
+  | 'POST_OFFICE'
+  | 'POLICE_STATION'
+  | 'COURT'
+  | 'UNIVERSITY'
+  | 'RELIGIOUS_SITE'
+  | 'BUS_PARK'
+  | 'AIRPORT'
+  | 'LANDMARK'
+  | 'COMMUNITY_FACILITY'
+  | 'OTHER'
+  | string;
+export type PublicPlaceStatus = 'DRAFT' | 'UNDER_REVIEW' | 'APPROVED' | 'ACTIVE' | 'REJECTED' | 'RETIRED' | string;
+export type PublicVisibility = 'PUBLIC' | 'APPROXIMATE_ONLY' | 'AUTHORIZED_ONLY' | 'INTERNAL_ONLY' | string;
+export type SpecialPostcodeRequestStatus = 'DRAFT' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED' | 'ADOPTED' | 'CANCELLED' | string;
+export type RuralClusterType = 'VILLAGE' | 'SETTLEMENT' | 'TRADING_CENTER' | 'ISLAND' | 'REMOTE_COMMUNITY' | 'OTHER' | string;
 
 export type AdminArea = {
   id: string;
@@ -416,6 +439,75 @@ export type PilotArea = {
   allowTestData?: boolean | null;
   readinessChecks?: PilotReadinessCheck[];
   snapshots?: PilotDatasetSnapshot[];
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type PublicPlace = {
+  id: string;
+  placeUid: string;
+  name: string;
+  nameRw?: string | null;
+  nameFr?: string | null;
+  placeType: PublicPlaceType;
+  adminAreaId: string;
+  adminArea?: AdminArea | null;
+  roadId?: string | null;
+  road?: Road | null;
+  postcodeId?: string | null;
+  postcode?: Postcode | null;
+  addressId?: string | null;
+  address?: Address | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  landmark?: string | null;
+  publicDescription?: string | null;
+  sourceName?: string | null;
+  sourceUrl?: string | null;
+  officialStatus?: SourceOfficialStatus | null;
+  visibility?: PublicVisibility | null;
+  status?: PublicPlaceStatus | null;
+  reviewNotes?: string | null;
+  approvedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type SpecialPostcodeRequest = {
+  id: string;
+  publicPlaceId: string;
+  publicPlace?: PublicPlace | null;
+  requestedCode?: string | null;
+  reason: string;
+  expectedDeliveryVolume?: number | null;
+  status?: SpecialPostcodeRequestStatus | null;
+  reviewNotes?: string | null;
+  approvedAt?: string | null;
+  adoptedPostcodeId?: string | null;
+  adoptedPostcode?: Postcode | null;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type RuralCluster = {
+  id: string;
+  clusterUid: string;
+  name: string;
+  nameRw?: string | null;
+  nameFr?: string | null;
+  clusterType: RuralClusterType;
+  adminAreaId: string;
+  adminArea?: AdminArea | null;
+  postcodeId?: string | null;
+  postcode?: Postcode | null;
+  centroidLat?: number | null;
+  centroidLng?: number | null;
+  boundarySource?: string | null;
+  sourceName?: string | null;
+  sourceUrl?: string | null;
+  visibility?: PublicVisibility | null;
+  status?: PublicPlaceStatus | null;
+  notes?: string | null;
   createdAt?: string;
   updatedAt?: string;
 };

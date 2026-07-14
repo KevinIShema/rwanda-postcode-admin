@@ -6,8 +6,11 @@ import { getOfficialDataConflicts } from './officialDataService';
 import { getPilotAreas } from './pilotAreaService';
 import { getPostcodes } from './postcodeService';
 import { getPostcodeCandidates } from './postcodeGenerationService';
+import { getPublicPlaces } from './publicPlaceService';
 import { getRoads } from './roadService';
-import type { Address, AddressQualityCheck, AddressReviewTask, AdminArea, AdminAreaBoundaryCollection, OfficialDataConflict, PilotArea, Postcode, PostcodeCandidate, Road } from '@/types';
+import { getRuralClusters } from './ruralClusterService';
+import { getSpecialPostcodeRequests } from './specialPostcodeRequestService';
+import type { Address, AddressQualityCheck, AddressReviewTask, AdminArea, AdminAreaBoundaryCollection, OfficialDataConflict, PilotArea, Postcode, PostcodeCandidate, PublicPlace, Road, RuralCluster, SpecialPostcodeRequest } from '@/types';
 
 export type MapLayers = {
   adminAreas: AdminArea[];
@@ -20,10 +23,27 @@ export type MapLayers = {
   addressReviewTasks: AddressReviewTask[];
   officialDataConflicts: OfficialDataConflict[];
   pilotAreas: PilotArea[];
+  publicPlaces: PublicPlace[];
+  ruralClusters: RuralCluster[];
+  specialPostcodeRequests: SpecialPostcodeRequest[];
 };
 
 export async function getMapLayers(): Promise<MapLayers> {
-  const [adminAreas, adminAreaBoundaries, roads, postcodes, addresses, postcodeCandidates, addressQualityChecks, addressReviewTasks, officialDataConflicts, pilotAreas] = await Promise.all([
+  const [
+    adminAreas,
+    adminAreaBoundaries,
+    roads,
+    postcodes,
+    addresses,
+    postcodeCandidates,
+    addressQualityChecks,
+    addressReviewTasks,
+    officialDataConflicts,
+    pilotAreas,
+    publicPlaces,
+    ruralClusters,
+    specialPostcodeRequests,
+  ] = await Promise.all([
     getAdminAreas(),
     getAdminAreaBoundaries(),
     getRoads(),
@@ -34,6 +54,9 @@ export async function getMapLayers(): Promise<MapLayers> {
     getAddressReviewTasks(),
     getOfficialDataConflicts(),
     getPilotAreas(),
+    getPublicPlaces(),
+    getRuralClusters(),
+    getSpecialPostcodeRequests(),
   ]);
 
   return {
@@ -47,5 +70,8 @@ export async function getMapLayers(): Promise<MapLayers> {
     addressReviewTasks,
     officialDataConflicts,
     pilotAreas,
+    publicPlaces,
+    ruralClusters,
+    specialPostcodeRequests,
   };
 }

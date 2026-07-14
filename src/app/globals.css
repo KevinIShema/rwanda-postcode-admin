@@ -94,6 +94,9 @@ button, input, select { font: inherit; }
 .map-marker-quality-failed { background: #dc2626; }
 .map-marker-quality-warning { background: #d97706; }
 .map-marker-review-task { background: #0891b2; }
+.map-marker-public-place { background: #0f766e; }
+.map-marker-rural-cluster { background: #15803d; }
+.map-marker-special-request { background: #be123c; }
 @media (max-width: 720px) {
   .container { padding: 18px; }
   .page-header { display: grid; }

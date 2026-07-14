@@ -9,7 +9,10 @@ import { getOfficialDataConflicts, getOfficialDataImportRuns, getOfficialDataSou
 import { getPilotAreas } from './pilotAreaService';
 import { getPostcodes } from './postcodeService';
 import { getPostcodeCandidates } from './postcodeGenerationService';
+import { getPublicPlaces } from './publicPlaceService';
 import { getRoads } from './roadService';
+import { getRuralClusters } from './ruralClusterService';
+import { getSpecialPostcodeRequests } from './specialPostcodeRequestService';
 import { getUsers } from './userService';
 
 export type DashboardCounts = {
@@ -37,6 +40,11 @@ export type DashboardCounts = {
   activePilotAreas: number;
   pilotsNotReady: number;
   publicPilotActive: number;
+  publicPlaces: number;
+  activePublicPlaces: number;
+  specialPostcodeRequests: number;
+  ruralClusters: number;
+  ruralClustersMissingPostcodes: number;
 };
 
 export async function getDashboardCounts(): Promise<DashboardCounts> {
@@ -56,6 +64,9 @@ export async function getDashboardCounts(): Promise<DashboardCounts> {
     importRuns,
     officialConflicts,
     pilotAreas,
+    publicPlaces,
+    specialRequests,
+    ruralClusters,
   ] = await Promise.all([
     getAdminAreas(),
     getAddresses(),
@@ -72,6 +83,9 @@ export async function getDashboardCounts(): Promise<DashboardCounts> {
     getOfficialDataImportRuns(),
     getOfficialDataConflicts(),
     getPilotAreas(),
+    getPublicPlaces(),
+    getSpecialPostcodeRequests(),
+    getRuralClusters(),
   ]);
 
   const openStatuses = new Set(['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'CORRECTION_REQUESTED']);
@@ -101,5 +115,10 @@ export async function getDashboardCounts(): Promise<DashboardCounts> {
     activePilotAreas: pilotAreas.filter((pilot) => pilot.status === 'PUBLIC_PILOT_ACTIVE').length,
     pilotsNotReady: pilotAreas.filter((pilot) => ['PLANNED', 'DATA_PREPARATION', 'UNDER_REVIEW', 'PAUSED'].includes(pilot.status ?? '')).length,
     publicPilotActive: pilotAreas.filter((pilot) => pilot.status === 'PUBLIC_PILOT_ACTIVE').length,
+    publicPlaces: publicPlaces.length,
+    activePublicPlaces: publicPlaces.filter((place) => place.status === 'ACTIVE').length,
+    specialPostcodeRequests: specialRequests.length,
+    ruralClusters: ruralClusters.length,
+    ruralClustersMissingPostcodes: ruralClusters.filter((cluster) => !cluster.postcodeId && !cluster.postcode?.code).length,
   };
 }

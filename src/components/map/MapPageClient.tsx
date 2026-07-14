@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useState } from 'react';
 import { EmptyState, ErrorState, LoadingState, PrimaryButton } from '@/components/ui';
 import { getMapLayers, type MapLayers } from '@/services/mapService';
-import type { Address, AddressQualityCheck, AddressReviewTask, AdminArea, AdminAreaBoundaryCollection, OfficialDataConflict, PilotArea, Postcode, PostcodeCandidate, Road } from '@/types';
+import type { Address, AddressQualityCheck, AddressReviewTask, AdminArea, AdminAreaBoundaryCollection, OfficialDataConflict, PilotArea, Postcode, PostcodeCandidate, PublicPlace, Road, RuralCluster, SpecialPostcodeRequest } from '@/types';
 
 const DynamicMapCanvas = dynamic(() => import('./MapCanvas').then((module) => module.MapCanvas), {
   ssr: false,
@@ -22,6 +22,9 @@ type LayerVisibility = {
   warningQualityAddresses: boolean;
   openReviewTasks: boolean;
   pilotAreaLayer: boolean;
+  publicPlaces: boolean;
+  ruralClusters: boolean;
+  specialPostcodeRequestPlaces: boolean;
 };
 
 type Coordinates = {
@@ -40,6 +43,9 @@ const initialLayers: LayerVisibility = {
   warningQualityAddresses: false,
   openReviewTasks: false,
   pilotAreaLayer: false,
+  publicPlaces: false,
+  ruralClusters: false,
+  specialPostcodeRequestPlaces: false,
 };
 
 const emptyBoundaries: AdminAreaBoundaryCollection = {
@@ -115,6 +121,20 @@ function filterPostcodeCandidates(candidates: PostcodeCandidate[], query: string
         ],
         query,
       ),
+  );
+}
+
+function filterPublicPlaces(places: PublicPlace[], query: string) {
+  return places.filter((place) => matchesSearch([place.placeUid, place.name, place.placeType, place.adminArea?.name, place.postcode?.code, place.landmark], query));
+}
+
+function filterRuralClusters(clusters: RuralCluster[], query: string) {
+  return clusters.filter((cluster) => matchesSearch([cluster.clusterUid, cluster.name, cluster.clusterType, cluster.adminArea?.name, cluster.postcode?.code], query));
+}
+
+function filterSpecialRequestPlaces(requests: SpecialPostcodeRequest[], query: string) {
+  return requests.filter((request) =>
+    matchesSearch([request.requestedCode, request.status, request.reason, request.publicPlace?.placeUid, request.publicPlace?.name, request.publicPlace?.placeType], query),
   );
 }
 
@@ -198,6 +218,9 @@ export function MapPageClient() {
     addressReviewTasks: [],
     officialDataConflicts: [],
     pilotAreas: [],
+    publicPlaces: [],
+    ruralClusters: [],
+    specialPostcodeRequests: [],
   });
   const [layers, setLayers] = useState(initialLayers);
   const [selectedCoordinates, setSelectedCoordinates] = useState<Coordinates | null>(null);
@@ -243,6 +266,9 @@ export function MapPageClient() {
       postcodes: filterPostcodes(data.postcodes, search),
       addresses: filterAddresses(data.addresses, search),
       postcodeCandidates: filterPostcodeCandidates(data.postcodeCandidates, search, candidateStatusFilter),
+      publicPlaces: filterPublicPlaces(data.publicPlaces, search),
+      ruralClusters: filterRuralClusters(data.ruralClusters, search),
+      specialPostcodeRequestPlaces: filterSpecialRequestPlaces(data.specialPostcodeRequests, search),
       failedQualityChecks: filterQualityChecks(data.addressQualityChecks, search, 'FAILED'),
       warningQualityChecks: filterQualityChecks(data.addressQualityChecks, search, 'WARNING'),
       openReviewTasks: filterOpenReviewTasks(data.addressReviewTasks, search),
@@ -266,12 +292,17 @@ export function MapPageClient() {
       visiblePostcodes: filteredData.postcodes.filter((postcode) => hasCoordinates(postcode.centroidLat, postcode.centroidLng)).length,
       visibleAddresses: filteredData.addresses.filter((address) => hasCoordinates(address.latitude, address.longitude)).length,
       visibleCandidates: filteredData.postcodeCandidates.filter((candidate) => hasCoordinates(candidate.centroidLat, candidate.centroidLng)).length,
+      visiblePublicPlaces: filteredData.publicPlaces.filter((place) => hasCoordinates(place.latitude, place.longitude)).length,
+      visibleRuralClusters: filteredData.ruralClusters.filter((cluster) => hasCoordinates(cluster.centroidLat, cluster.centroidLng)).length,
+      visibleSpecialRequestPlaces: filteredData.specialPostcodeRequestPlaces.filter((request) => hasCoordinates(request.publicPlace?.latitude, request.publicPlace?.longitude)).length,
       visibleFailedQualityChecks: filteredData.failedQualityChecks.filter((check) => hasCoordinates(check.latitude ?? check.address?.latitude, check.longitude ?? check.address?.longitude)).length,
       visibleWarningQualityChecks: filteredData.warningQualityChecks.filter((check) => hasCoordinates(check.latitude ?? check.address?.latitude, check.longitude ?? check.address?.longitude)).length,
       visibleOpenReviewTasks: filteredData.openReviewTasks.filter((task) => hasCoordinates(task.address?.latitude, task.address?.longitude)).length,
       visibleBoundaries: filteredData.adminAreaBoundaries.features.length,
       visibleRoads: filteredData.roads.filter((road) => road.geometry || road.geom).length,
       visiblePilotRoads: filteredData.pilotRoads.filter((road) => road.geometry || road.geom).length,
+      publicPlacesWithoutCoordinates: filteredData.publicPlaces.filter((place) => !hasCoordinates(place.latitude, place.longitude)).length,
+      ruralClustersWithoutCoordinates: filteredData.ruralClusters.filter((cluster) => !hasCoordinates(cluster.centroidLat, cluster.centroidLng)).length,
     }),
     [filteredData],
   );
@@ -281,6 +312,9 @@ export function MapPageClient() {
     (layers.postcodes ? coordinateCounts.visiblePostcodes : 0) +
     (layers.addresses ? coordinateCounts.visibleAddresses : 0) +
     (layers.postcodeCandidates ? coordinateCounts.visibleCandidates : 0) +
+    (layers.publicPlaces ? coordinateCounts.visiblePublicPlaces : 0) +
+    (layers.ruralClusters ? coordinateCounts.visibleRuralClusters : 0) +
+    (layers.specialPostcodeRequestPlaces ? coordinateCounts.visibleSpecialRequestPlaces : 0) +
     (layers.failedQualityAddresses ? coordinateCounts.visibleFailedQualityChecks : 0) +
     (layers.warningQualityAddresses ? coordinateCounts.visibleWarningQualityChecks : 0) +
     (layers.openReviewTasks ? coordinateCounts.visibleOpenReviewTasks : 0);
@@ -334,6 +368,9 @@ export function MapPageClient() {
         data.postcodeCandidates.length +
         data.addressQualityChecks.length +
         data.addressReviewTasks.length +
+        data.publicPlaces.length +
+        data.ruralClusters.length +
+        data.specialPostcodeRequests.length +
         data.pilotAreas.length ===
         0 ? (
         <EmptyState title="No map data" message="Create admin areas, roads, postcodes, addresses, or candidates to see records on the map." />
@@ -401,6 +438,30 @@ export function MapPageClient() {
                   onChange={(event) => setLayers({ ...layers, postcodeCandidates: event.target.checked })}
                 />{' '}
                 Postcode Candidates
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={layers.publicPlaces}
+                  onChange={(event) => setLayers({ ...layers, publicPlaces: event.target.checked })}
+                />{' '}
+                Public Places
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={layers.ruralClusters}
+                  onChange={(event) => setLayers({ ...layers, ruralClusters: event.target.checked })}
+                />{' '}
+                Rural Clusters
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={layers.specialPostcodeRequestPlaces}
+                  onChange={(event) => setLayers({ ...layers, specialPostcodeRequestPlaces: event.target.checked })}
+                />{' '}
+                Special postcode request places
               </label>
               <label>
                 <input
@@ -488,6 +549,11 @@ export function MapPageClient() {
               {layers.openReviewTasks ? coordinateCounts.visibleOpenReviewTasks : 0} open review tasks.
             </p>
             <p className="muted">
+              Special places: {layers.publicPlaces ? coordinateCounts.visiblePublicPlaces : 0} public places,{' '}
+              {layers.ruralClusters ? coordinateCounts.visibleRuralClusters : 0} rural clusters,{' '}
+              {layers.specialPostcodeRequestPlaces ? coordinateCounts.visibleSpecialRequestPlaces : 0} special request places.
+            </p>
+            <p className="muted">
               Pilot overlay: {selectedPilot ? selectedPilot.name : 'none'}; {layers.pilotAreaLayer ? coordinateCounts.visiblePilotRoads : 0} pilot road geometries,{' '}
               {layers.pilotAreaLayer ? filteredData.pilotPostcodes.length : 0} pilot postcodes, {layers.pilotAreaLayer ? filteredData.pilotAddresses.length : 0} active addresses,{' '}
               {layers.pilotAreaLayer ? filteredData.pilotIssues.length : 0} issues, {layers.pilotAreaLayer ? filteredData.pilotConflicts.length : 0} open conflicts.
@@ -495,7 +561,8 @@ export function MapPageClient() {
             <p className="muted">
               Without coordinates: {coordinateCounts.adminAreasWithoutCoordinates} admin areas,{' '}
               {coordinateCounts.postcodesWithoutCoordinates} postcodes, {coordinateCounts.addressesWithoutCoordinates} addresses,{' '}
-              {coordinateCounts.candidatesWithoutCoordinates} candidates.
+              {coordinateCounts.candidatesWithoutCoordinates} candidates, {coordinateCounts.publicPlacesWithoutCoordinates} public places,{' '}
+              {coordinateCounts.ruralClustersWithoutCoordinates} rural clusters.
             </p>
 
             {selectedCoordinates ? (
@@ -527,6 +594,9 @@ export function MapPageClient() {
               postcodes={filteredData.postcodes}
               addresses={filteredData.addresses}
               postcodeCandidates={filteredData.postcodeCandidates}
+              publicPlaces={filteredData.publicPlaces}
+              ruralClusters={filteredData.ruralClusters}
+              specialPostcodeRequests={filteredData.specialPostcodeRequestPlaces}
               failedQualityChecks={filteredData.failedQualityChecks}
               warningQualityChecks={filteredData.warningQualityChecks}
               openReviewTasks={filteredData.openReviewTasks}
