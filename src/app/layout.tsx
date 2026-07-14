@@ -1,7 +1,7 @@
 import './globals.css';
 import 'leaflet/dist/leaflet.css';
 import type { ReactNode } from 'react';
-import { AdminNav } from '@/components/layout/AdminNav';
+import { AuthShell } from '@/components/layout/AuthShell';
 
 export const metadata = {
   title: 'Rwanda Postcode Admin',
@@ -12,8 +12,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body>
-        <AdminNav />
-        {children}
+        <AuthShell>{children}</AuthShell>
       </body>
     </html>
   );

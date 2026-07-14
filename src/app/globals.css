@@ -12,6 +12,8 @@ button, input, select { font: inherit; }
 .nav strong { margin-right: 10px; }
 .nav a { color: #e5e7eb; }
 .nav a:hover { color: white; }
+.nav-button { margin-left: auto; border: 1px solid #374151; background: #1f2937; color: #e5e7eb; min-height: 30px; padding: 4px 10px; border-radius: 8px; cursor: pointer; }
+.nav-button:hover { color: white; border-color: #6b7280; }
 .nav-group { display: inline-flex; gap: 10px; align-items: center; color: #9ca3af; }
 .nav-subitem { color: #d1d5db; }
 .button { border: 0; background: #111827; color: white; min-height: 40px; padding: 10px 14px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }

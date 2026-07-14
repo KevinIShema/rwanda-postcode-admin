@@ -21,7 +21,11 @@ const links = [
   ['Users', '/users'],
 ];
 
-export function AdminNav() {
+type AdminNavProps = {
+  onLogout?: () => void;
+};
+
+export function AdminNav({ onLogout }: AdminNavProps) {
   return (
     <nav className="nav">
       <strong>Rwanda Postcode Admin</strong>
@@ -41,6 +45,9 @@ export function AdminNav() {
           </a>
         ),
       )}
+      <button className="nav-button" type="button" onClick={onLogout}>
+        Logout
+      </button>
     </nav>
   );
 }

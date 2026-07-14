@@ -1,4 +1,5 @@
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
+const REQUEST_TIMEOUT_MS = 15000;
 
 export class ApiError extends Error {
   status: number;
@@ -34,7 +35,7 @@ export function clearStoredToken() {
   }
 }
 
-function redirectToLogin() {
+export function redirectToLogin() {
   if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
     window.location.href = '/login';
   }
@@ -64,20 +65,36 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
   const { auth = true, headers, ...requestOptions } = options;
   const token = getStoredToken();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   if (auth && !token) {
+    clearTimeout(timeout);
     redirectToLogin();
     throw new ApiError('Please log in to continue.', 401);
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...requestOptions,
-    headers: {
-      ...(requestOptions.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-      ...(auth && token ? { Authorization: `Bearer ${token}` } : {}),
-      ...headers,
-    },
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...requestOptions,
+      signal: controller.signal,
+      headers: {
+        ...(requestOptions.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+        ...(auth && token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
+    });
+  } catch (error) {
+    throw new ApiError(
+      error instanceof DOMException && error.name === 'AbortError'
+        ? 'The API request timed out. Please try again.'
+        : 'The API is unavailable. Check the configured API URL and network connection.',
+      0,
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
 
   const data = await parseResponse<unknown>(response);
 
