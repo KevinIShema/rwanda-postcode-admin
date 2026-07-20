@@ -89,6 +89,11 @@ export default function OfficialDataConflictsPage() {
         </div>
       </div>
 
+      <div className="warning-stack">
+        <div className="warning-banner">Unverified data must not be used to activate official postcodes.</div>
+        <div className="warning-banner">Existing postcode evidence is imported into audit first.</div>
+      </div>
+
       {message ? <p className="message">{message}</p> : null}
       {error ? <ErrorState message={error} /> : null}
       {isLoading ? <LoadingState label="Loading official data conflicts..." /> : null}

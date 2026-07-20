@@ -11,6 +11,7 @@ import {
   PrimaryButton,
   SelectInput,
   StatusBadge,
+  TrustBadge,
   type DataTableColumn,
 } from '@/components/ui';
 import { displayValue, formatDate } from '@/lib/display';
@@ -69,8 +70,9 @@ export default function OfficialDataSourcesPage() {
     { key: 'name', header: 'Name', render: (source) => source.name },
     { key: 'sourceType', header: 'Source type', render: (source) => <StatusBadge status={source.sourceType} /> },
     { key: 'datasetType', header: 'Dataset type', render: (source) => displayValue(source.datasetType) },
-    { key: 'officialStatus', header: 'Official status', render: (source) => <StatusBadge status={source.officialStatus} /> },
+    { key: 'officialStatus', header: 'Official status', render: (source) => <TrustBadge status={source.officialStatus} /> },
     { key: 'lastDownloadedAt', header: 'Last downloaded', render: (source) => formatDate(source.lastDownloadedAt) },
+    { key: 'notes', header: 'Notes', render: (source) => displayValue(source.notes) },
     {
       key: 'actions',
       header: 'Actions',
@@ -158,6 +160,11 @@ export default function OfficialDataSourcesPage() {
         <PrimaryButton type="button" onClick={openCreate}>
           Create Source
         </PrimaryButton>
+      </div>
+
+      <div className="warning-stack">
+        <div className="warning-banner">Unverified data must not be used to activate official postcodes.</div>
+        <div className="warning-banner">Existing postcode evidence is imported into audit first.</div>
       </div>
 
       {message ? <p className="message">{message}</p> : null}

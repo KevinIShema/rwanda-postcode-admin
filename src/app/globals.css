@@ -39,6 +39,8 @@ button, input, select { font: inherit; }
 .muted { color: #6b7280; }
 .message { margin-top: 14px; color: #047857; }
 .message-error { color: #b91c1c; }
+.warning-stack { display: grid; gap: 10px; margin-bottom: 16px; }
+.warning-banner { border: 1px solid #f59e0b; background: #fffbeb; color: #92400e; border-radius: 8px; padding: 12px 14px; font-weight: 700; }
 .state { border: 1px solid #e5e7eb; border-radius: 8px; padding: 18px; background: #f9fafb; color: #374151; }
 .state p { margin: 6px 0 0; color: #6b7280; }
 .state-loading { color: #1f2937; }

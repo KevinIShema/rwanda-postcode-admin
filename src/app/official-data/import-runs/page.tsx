@@ -68,6 +68,16 @@ export default function OfficialDataImportRunsPage() {
 
   const sourceOptions = useMemo(() => sources.map((source) => ({ value: source.id, label: `${source.sourceKey} - ${source.name}` })), [sources]);
 
+  function logSummary(logJson: unknown) {
+    if (!logJson || typeof logJson !== 'object') return 'No log summary';
+    const entries = Object.entries(logJson as Record<string, unknown>);
+    if (entries.length === 0) return 'No log summary';
+    return entries
+      .slice(0, 3)
+      .map(([key, value]) => `${key}: ${typeof value === 'object' ? 'details' : String(value)}`)
+      .join(', ');
+  }
+
   const columns: Array<DataTableColumn<OfficialDataImportRun>> = [
     { key: 'source', header: 'Source', render: (run) => displayValue(run.source?.name ?? run.sourceId) },
     { key: 'status', header: 'Status', render: (run) => <StatusBadge status={run.status} /> },
@@ -78,6 +88,8 @@ export default function OfficialDataImportRunsPage() {
     { key: 'conflicting', header: 'Conflicting', render: (run) => displayValue(run.recordsConflicting) },
     { key: 'startedAt', header: 'Started', render: (run) => formatDate(run.startedAt) },
     { key: 'finishedAt', header: 'Finished', render: (run) => formatDate(run.finishedAt) },
+    { key: 'reportPath', header: 'Report path', render: (run) => displayValue(run.reportPath) },
+    { key: 'logSummary', header: 'Log summary', render: (run) => logSummary(run.logJson) },
     {
       key: 'actions',
       header: 'Actions',
@@ -137,6 +149,11 @@ export default function OfficialDataImportRunsPage() {
         <PrimaryButton type="button" onClick={openCreate} disabled={sources.length === 0}>
           Create Import Run
         </PrimaryButton>
+      </div>
+
+      <div className="warning-stack">
+        <div className="warning-banner">Unverified data must not be used to activate official postcodes.</div>
+        <div className="warning-banner">Existing postcode evidence is imported into audit first.</div>
       </div>
 
       {message ? <p className="message">{message}</p> : null}
